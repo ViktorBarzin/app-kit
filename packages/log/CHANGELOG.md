@@ -1,5 +1,11 @@
 # @viktorbarzin/log
 
+## 1.1.0
+
+### Minor Changes
+
+- `onErrorRecord(listener)` hears every ERROR and FATAL record that is written, `console.error` included once `installJsonConsole` is on, with its logger, message and error. It is the hook an error reporter hangs on: a framework that only logs an error still gets it reported. A listener that throws is skipped, and the line is written first either way.
+
 ## 1.0.0
 
 ### Major Changes

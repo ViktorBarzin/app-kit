@@ -30,7 +30,7 @@ export const getTelemetrySettings = createServerFn({ method: "GET" }).handler(
 			siteId: settings.siteId,
 			release: settings.release,
 			environment: settings.environment,
-			dsn: settings.dsn,
+			dsn: settings.browserDsn,
 			productionHosts: [...settings.productionHosts],
 			personId: user?.sub ?? null,
 		};

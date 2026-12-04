@@ -2,6 +2,7 @@ import { createMiddleware, createStart } from "@tanstack/react-start";
 import { getLogger, withLogContext } from "@viktorbarzin/log";
 import { createHandlerLabeler, observeRequest } from "@viktorbarzin/metrics";
 import { withFrameDenial } from "@viktorbarzin/runtime";
+import { reportServerError } from "@viktorbarzin/telemetry/server";
 
 import { app } from "#/app.config";
 import { appAuth } from "#/server/auth.server";
@@ -58,6 +59,24 @@ Object.defineProperty(csrf, Symbol.for("tanstack-start:csrf-middleware"), {
 	value: true,
 });
 
+/**
+ * A server function that throws: Start serializes the error into its answer
+ * and logs nothing, so report it here. Errors a route throws, and /api errors
+ * (handleApi logs them), are ERROR log lines, which nitro-plugin.server.ts
+ * reports.
+ */
+const reportFunctionErrors = createMiddleware({ type: "function" }).server(
+	async ({ next }) => {
+		try {
+			return await next();
+		} catch (err) {
+			reportServerError(err);
+			throw err;
+		}
+	},
+);
+
 export const startInstance = createStart(() => ({
 	requestMiddleware: [observe, frameDeny, csrf],
+	functionMiddleware: [reportFunctionErrors],
 }));

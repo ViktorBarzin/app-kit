@@ -212,8 +212,11 @@ export interface TelemetrySettings {
 	/** The event pipeline inside the cluster, for server-side events. */
 	eventsUrl: string;
 	siteId: string;
-	/** The app's GlitchTip DSN, `https://<key>@<app host>/_t/x/<project>`. */
-	dsn: string | null;
+	/**
+	 * The browser's GlitchTip DSN, `https://<key>@<app host>/_t/x/<project>`:
+	 * the app's web project, whose key is public.
+	 */
+	browserDsn: string | null;
 	productionHosts: readonly string[];
 	release: string;
 	environment: string;
@@ -237,11 +240,21 @@ export function telemetrySettings(): TelemetrySettings | null {
 			env("TELEMETRY_EVENTS_URL") ??
 			"http://event-pipeline.rybbit.svc.cluster.local",
 		siteId: env("TELEMETRY_SITE_ID") ?? app.telemetry.siteId,
-		dsn: env("SENTRY_DSN"),
+		browserDsn: env("SENTRY_BROWSER_DSN"),
 		productionHosts: app.telemetry.productionHosts,
 		release: service.version,
 		environment: service.environment,
 	};
+}
+
+/**
+ * The server's GlitchTip DSN (SENTRY_DSN): the app's server project, reached
+ * inside the cluster, with a key that stays secret. Errors are reported with
+ * it whether or not product events are on; null when unset or TELEMETRY is off.
+ */
+export function serverErrorDsn(): string | null {
+	if (OFF.has((env("TELEMETRY") ?? "").toLowerCase())) return null;
+	return secret("SENTRY_DSN");
 }
 
 /** The identity config. `db` is passed in so this module stays free of the pool. */

@@ -2,11 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import fc from "fast-check";
 
 import {
+	type ErrorRecord,
 	formatRecord,
 	formatTimestamp,
 	getLogContext,
 	getLogger,
 	installJsonConsole,
+	onErrorRecord,
 	parseLogLevel,
 	SEVERITY_NUMBER,
 	serviceFromEnv,
@@ -398,5 +400,73 @@ describe("installJsonConsole", () => {
 		expect(target.log).not.toBe(original);
 		restore();
 		expect(target.log).toBe(original);
+	});
+});
+
+describe("onErrorRecord", () => {
+	function listen(): ErrorRecord[] {
+		const heard: ErrorRecord[] = [];
+		cleanups.push(onErrorRecord((record) => void heard.push(record)));
+		return heard;
+	}
+
+	test("hears ERROR and FATAL records with their error, and nothing below", () => {
+		capture();
+		setLogLevel("DEBUG");
+		const heard = listen();
+		const bad = new Error("bad");
+		const log = getLogger("t");
+		log.info("fine");
+		log.warn("odd");
+		log.error("broke", { path: "/x" });
+		log.exception("threw", bad);
+		log.fatal("dying");
+		expect(heard).toEqual([
+			{ level: "ERROR", logger: "t", message: "broke", error: undefined },
+			{ level: "ERROR", logger: "t", message: "threw", error: bad },
+			{ level: "FATAL", logger: "t", message: "dying", error: undefined },
+		]);
+	});
+
+	test("a record the threshold drops is not heard", () => {
+		capture();
+		setLogLevel("FATAL");
+		const heard = listen();
+		getLogger("t").error("dropped");
+		expect(heard).toEqual([]);
+	});
+
+	test("a listener that throws does not stop the line or the other listeners", () => {
+		const lines = capture();
+		cleanups.push(
+			onErrorRecord(() => {
+				throw new Error("listener broke");
+			}),
+		);
+		const heard = listen();
+		getLogger("t").error("still written");
+		expect(lines.map((l) => JSON.parse(l).body)).toEqual(["still written"]);
+		expect(heard.map((r) => r.message)).toEqual(["still written"]);
+	});
+
+	test("the returned function stops the listener", () => {
+		capture();
+		const heard: ErrorRecord[] = [];
+		const stop = onErrorRecord((record) => void heard.push(record));
+		stop();
+		getLogger("t").error("unheard");
+		expect(heard).toEqual([]);
+	});
+
+	test("console.error after installJsonConsole is heard with its Error", () => {
+		capture();
+		const heard = listen();
+		const target = { ...console };
+		installJsonConsole(target as Console);
+		const bad = new Error("from the framework");
+		target.error(bad);
+		expect(heard).toEqual([
+			{ level: "ERROR", logger: "console", message: String(bad), error: bad },
+		]);
 	});
 });

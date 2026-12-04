@@ -81,8 +81,20 @@ export function serviceFromEnv(
 	return service;
 }
 
+/** An ERROR or FATAL record, as `onErrorRecord` listeners hear it. */
+export interface ErrorRecord {
+	level: "ERROR" | "FATAL";
+	logger: string;
+	message: string;
+	/** The error passed to `exception`, `record` or `console.error`, if any. */
+	error: unknown;
+}
+
+export type ErrorRecordListener = (record: ErrorRecord) => void;
+
 interface LogState {
 	sink: LogSink;
+	errorListeners: Set<ErrorRecordListener>;
 	threshold: number;
 	service: LogService;
 	context: AsyncLocalStorage<LogContext>;
@@ -97,12 +109,15 @@ function state(): LogState {
 			sink: (line) => {
 				process.stdout.write(`${line}\n`);
 			},
+			errorListeners: new Set(),
 			threshold: SEVERITY_NUMBER[parseLogLevel(process.env.LOG_LEVEL)],
 			service: serviceFromEnv(),
 			context: new AsyncLocalStorage<LogContext>(),
 		};
 		store[slot] = found;
 	}
+	// A state made by an older copy of this package in the same process.
+	found.errorListeners ??= new Set();
 	return found;
 }
 
@@ -293,6 +308,30 @@ export interface Logger {
 	): void;
 }
 
+/**
+ * Hear every ERROR and FATAL record that is written, `console.error` included
+ * once `installJsonConsole` is on: the hook an error reporter (Sentry) hangs
+ * on. A listener that throws is skipped; the line is written first either way.
+ * Returns a function that removes the listener.
+ */
+export function onErrorRecord(listener: ErrorRecordListener): () => void {
+	const listeners = state().errorListeners;
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+
+function tellListeners(current: LogState, record: ErrorRecord): void {
+	for (const listener of current.errorListeners) {
+		try {
+			listener(record);
+		} catch {
+			// A broken reporter must not break logging, nor log about itself.
+		}
+	}
+}
+
 export function getLogger(name: string): Logger {
 	const emit = (
 		level: LogLevelName,
@@ -301,8 +340,16 @@ export function getLogger(name: string): Logger {
 		err?: unknown,
 	) => {
 		const current = state();
-		if (SEVERITY_NUMBER[toLevel(level)] < current.threshold) return;
+		const severity = toLevel(level);
+		if (SEVERITY_NUMBER[severity] < current.threshold) return;
 		current.sink(formatRecord(level, name, msg, extra, err));
+		if (severity === "ERROR" || severity === "FATAL")
+			tellListeners(current, {
+				level: severity,
+				logger: name,
+				message: msg,
+				error: err,
+			});
 	};
 	return {
 		debug: (msg, extra) => emit("DEBUG", msg, extra),

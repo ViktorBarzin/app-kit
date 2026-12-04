@@ -728,8 +728,11 @@ sequenceDiagram
 - **Telemetry** is on by default and starts once `TELEMETRY_WRITE_KEY` is
   set. Pageviews and session replay go to Rybbit, product events such as
   `track("item.created", { item_id })` go to the event pipeline, and errors go
-  to GlitchTip through `SENTRY_DSN`. Local runs send nothing. Set
-  `telemetry.enabled: false` in `src/app.config.ts` to opt out.
+  to GlitchTip: server errors through `SENTRY_DSN` (every thrown server
+  function, route and /api error, and every ERROR log line, with or without
+  the write key), browser errors through `SENTRY_BROWSER_DSN`. Local runs
+  send nothing. Set `telemetry.enabled: false` in `src/app.config.ts` to opt
+  out of product events.
 
 ## Build and deploy
 

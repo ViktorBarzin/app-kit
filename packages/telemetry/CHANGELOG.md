@@ -1,5 +1,11 @@
 # @viktorbarzin/telemetry
 
+## 0.3.0
+
+### Minor Changes
+
+- Server error reports no longer need product events. `writeKey` and `host` are optional: without them no events are sent, and Sentry still starts with a `dsn`. New `reportServerError(err)` for a request or server-function middleware, and `reportLoggedError` to pass to `@viktorbarzin/log`'s `onErrorRecord`, so logged errors reach Sentry too. Both skip what normal flow throws (`isExpectedError`): a thrown Response, a router not-found, and an error whose `status` is below 500. `SentryServerLike` gains `captureException` and `captureMessage`; `@sentry/bun` has both.
+
 ## 0.2.1
 
 ### Patch Changes

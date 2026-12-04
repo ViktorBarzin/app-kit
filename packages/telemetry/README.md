@@ -112,6 +112,42 @@ track({ event: "trip.created", properties: { trip_id: 12 }, userId: "the person'
 process.on("SIGTERM", () => void closeAndFlush());
 ```
 
+`writeKey` and `host` are optional: with only `dsn` and `sentry`, errors are
+reported and no events are sent.
+
+### Error reports
+
+<!-- typecheck-preamble
+declare function handle(request: Request): Promise<Response>;
+-->
+```ts
+import { onErrorRecord } from "@viktorbarzin/log";
+import { reportLoggedError, reportServerError } from "@viktorbarzin/telemetry/server";
+
+// Every ERROR and FATAL log line, console.error included, becomes a report.
+onErrorRecord(reportLoggedError);
+
+// A handler that throws, where nothing logs it.
+Bun.serve({
+	fetch: async (request) => {
+		try {
+			return await handle(request);
+		} catch (err) {
+			reportServerError(err);
+			throw err;
+		}
+	},
+});
+```
+
+Both skip what normal flow throws (`isExpectedError`): a thrown Response (a
+redirect, a 401), a router not-found, and an error whose `status` is below
+500. Before `initServerTelemetry`, or without a DSN, they do nothing. In
+TanStack Start, report from a global function middleware (Start serializes a
+server function's error into its answer and logs nothing) and hang
+`reportLoggedError` on `onErrorRecord` for the rest: Nitro logs a route that
+throws.
+
 ### The request's sender
 
 <!-- typecheck-preamble

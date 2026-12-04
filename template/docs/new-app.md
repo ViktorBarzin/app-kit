@@ -142,20 +142,23 @@ becomes `my_app`), and step 2 writes those too.
    `telemetry.enabled: false` in `src/app.config.ts`). Follow the infra
    runbook `docs/runbooks/product-analytics.md`, "Add an Instrumented app":
    a write key in `secret/rybbit` `write_keys`, `starter` in
-   `local.analytics_apps` of `stacks/rybbit/event_pipeline.tf`, and a
-   GlitchTip project with its DSN in `secret/glitchtip` `dsn_starter`. Copy
-   both into `secret/starter` as `telemetry_write_key` and `sentry_dsn`, and
-   add to the `module "app"` block:
+   `local.analytics_apps` of `stacks/rybbit/event_pipeline.tf`, and two
+   GlitchTip projects: `starter-server` (its in-cluster DSN, whose key stays
+   secret) and `starter` (the browser's DSN on `/_t/x/`, whose key is
+   public). Copy them into `secret/starter` as `telemetry_write_key`,
+   `sentry_dsn` and `sentry_browser_dsn`, and add to the `module "app"` block:
 
    ```hcl
    app_secret_env = {
      TELEMETRY_WRITE_KEY = "telemetry_write_key"
      SENTRY_DSN          = "sentry_dsn"
+     SENTRY_BROWSER_DSN  = "sentry_browser_dsn"
    }
    ```
 
-   The other settings have defaults (AGENTS.md, "Telemetry and logs"). Until
-   the write key is set the app sends nothing.
+   The other settings have defaults (AGENTS.md, "Telemetry and logs").
+   Server errors are reported once `SENTRY_DSN` is set, with or without the
+   write key.
 
 10. **Check it live**: `homelab deploy wait starter/starter`, then sign in at
     `https://starter.viktorbarzin.me`. As the seeded member and admin you see

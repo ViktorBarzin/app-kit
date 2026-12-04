@@ -12,6 +12,9 @@ import {
 	closeAndFlush,
 	createServerTelemetry,
 	initServerTelemetry,
+	isExpectedError,
+	reportLoggedError,
+	reportServerError,
 	type SentryServerLike,
 	type ServerTelemetry,
 	track,
@@ -153,6 +156,8 @@ describe("createServerTelemetry", () => {
 				calls.push(["flush", timeout]);
 				return true;
 			},
+			captureException: () => undefined,
+			captureMessage: () => undefined,
 		};
 		const { telemetry } = make({
 			dsn: "https://k@app.example.com/_t/x/1",
@@ -275,4 +280,121 @@ test("the @sentry/bun module fits SentryServerLike (typecheck)", () => {
 	const fits = (module: typeof import("@sentry/bun")): SentryServerLike =>
 		module;
 	expect(typeof fits).toBe("function");
+});
+
+/** A stand-in for `@sentry/bun` that records what it is asked to send. */
+function fakeSentry() {
+	const sent: unknown[][] = [];
+	const sentry: SentryServerLike = {
+		init: () => undefined,
+		flush: async () => true,
+		captureException: (err) => void sent.push(["exception", err]),
+		captureMessage: (message, level) =>
+			void sent.push(["message", message, level]),
+	};
+	return { sentry, sent };
+}
+
+describe("error reports", () => {
+	const DSN = "https://k@app.example.com/_t/x/1";
+
+	test("Sentry starts with a DSN and no write key, and no events are sent", async () => {
+		const { sentry, sent } = fakeSentry();
+		const { telemetry } = make({ writeKey: undefined, dsn: DSN, sentry });
+		telemetry.track({ event: "item.created", userId: "sub-1" });
+		const bad = new Error("bad");
+		telemetry.reportError(bad);
+		await telemetry.flush();
+		expect(received).toEqual([]);
+		expect(sent).toEqual([["exception", bad]]);
+	});
+
+	test("an unexpected error is reported; what normal flow throws is not", () => {
+		const { sentry, sent } = fakeSentry();
+		const { telemetry } = make({ dsn: DSN, sentry });
+		const bug = new TypeError("x is undefined");
+		const serverError = Object.assign(new Error("db down"), { status: 503 });
+		for (const err of [
+			Response.redirect("https://app.example.com/login", 307),
+			new Response(null, { status: 401 }),
+			{ isNotFound: true },
+			Object.assign(new Error("no such item"), { status: 404 }),
+			bug,
+			serverError,
+		])
+			telemetry.reportError(err);
+		expect(sent).toEqual([
+			["exception", bug],
+			["exception", serverError],
+		]);
+	});
+
+	test("isExpectedError is false for anything without a 4xx status (property)", () => {
+		fc.assert(
+			fc.property(
+				fc.string(),
+				fc.integer({ min: 500, max: 599 }),
+				(m, status) => {
+					expect(isExpectedError(new Error(m))).toBe(false);
+					expect(isExpectedError(Object.assign(new Error(m), { status }))).toBe(
+						false,
+					);
+					expect(isExpectedError(m)).toBe(false);
+				},
+			),
+		);
+	});
+
+	test("a logged error sends its exception, or its message when it has none", () => {
+		const { sentry, sent } = fakeSentry();
+		const { telemetry } = make({ dsn: DSN, sentry });
+		const bad = new Error("bad");
+		telemetry.reportLoggedError({
+			level: "ERROR",
+			message: "threw",
+			error: bad,
+		});
+		telemetry.reportLoggedError({
+			level: "FATAL",
+			message: "dying",
+			error: undefined,
+		});
+		telemetry.reportLoggedError({
+			level: "ERROR",
+			message: "not found",
+			error: { isNotFound: true },
+		});
+		expect(sent).toEqual([
+			["exception", bad],
+			["message", "dying", "fatal"],
+		]);
+	});
+
+	test("without a DSN, or before init, reporting sends nothing", () => {
+		const { sentry, sent } = fakeSentry();
+		const { telemetry } = make({ sentry });
+		telemetry.reportError(new Error("bad"));
+		reportServerError(new Error("before init"));
+		reportLoggedError({
+			level: "ERROR",
+			message: "before init",
+			error: undefined,
+		});
+		expect(sent).toEqual([]);
+	});
+
+	test("reportServerError goes through the process's client", async () => {
+		const { sentry, sent } = fakeSentry();
+		initServerTelemetry({
+			release: "abc123",
+			host: `http://127.0.0.1:${server.port}`,
+			dsn: DSN,
+			sentry,
+		});
+		const bad = new Error("bad");
+		reportServerError(bad);
+		await closeAndFlush();
+		reportServerError(new Error("after close"));
+		expect(sent).toEqual([["exception", bad]]);
+	});
 });

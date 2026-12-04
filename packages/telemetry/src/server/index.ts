@@ -2,8 +2,8 @@
  * Server telemetry for Bun and Node: product events through the Segment
  * Node SDK to the event pipeline, and optionally Sentry for errors.
  *
- * `initServerTelemetry` once at boot; then `track` and `identify` anywhere;
- * `closeAndFlush` on shutdown. The client is one per process (kept on
+ * `initServerTelemetry` once at boot; then `track`, `identify` and
+ * `reportServerError` anywhere; `closeAndFlush` on shutdown. The client is one per process (kept on
  * globalThis), so a server bundled twice still has one queue.
  */
 import { Analytics } from "@segment/analytics-node";
@@ -26,13 +26,35 @@ export {
 export interface SentryServerLike {
 	init(options: { dsn: string; release: string; environment: string }): unknown;
 	flush(timeout?: number): PromiseLike<boolean>;
+	captureException(exception: unknown): unknown;
+	captureMessage(message: string, level?: "error" | "fatal"): unknown;
+}
+
+/** An ERROR or FATAL log record; `@viktorbarzin/log`'s `onErrorRecord` hands over this shape. */
+export interface LoggedError {
+	level: "ERROR" | "FATAL";
+	message: string;
+	error: unknown;
+}
+
+/**
+ * True for what normal request flow throws rather than a fault: a thrown
+ * Response (a redirect, a 401), a router not-found, and an error carrying a
+ * status below 500 (an ApiError 404, say). Those are answers, not Errors.
+ */
+export function isExpectedError(err: unknown): boolean {
+	if (err instanceof Response) return true;
+	if (typeof err !== "object" || err === null) return false;
+	if ((err as { isNotFound?: unknown }).isNotFound === true) return true;
+	const status = (err as { status?: unknown }).status;
+	return typeof status === "number" && status < 500;
 }
 
 export interface ServerTelemetryConfig {
-	/** The app's write key for the event pipeline. */
-	writeKey: string;
-	/** The event pipeline's origin, e.g. `http://pipeline.namespace.svc.cluster.local`. */
-	host: string;
+	/** The app's write key for the event pipeline. Without one no events are sent; errors still are. */
+	writeKey?: string | undefined;
+	/** The event pipeline's origin, e.g. `http://pipeline.namespace.svc.cluster.local`. Needed with `writeKey`. */
+	host?: string | undefined;
 	/**
 	 * The batch path on `host`. Default `/v1/batch`. A path prefix belongs
 	 * here, not in `host`: the URL is resolved as `new URL(path, host)`.
@@ -95,6 +117,10 @@ export interface ServerTelemetry {
 	flush(): Promise<void>;
 	/** Send what is queued and stop; for shutdown. Waits at most `timeoutMs`. */
 	closeAndFlush(timeoutMs?: number): Promise<void>;
+	/** Report an error to Sentry, unless `isExpectedError` says it is normal flow. */
+	reportError(err: unknown): void;
+	/** Report a logged ERROR or FATAL record: its error, or its message when it has none. */
+	reportLoggedError(record: LoggedError): void;
 }
 
 export function createServerTelemetry(
@@ -107,17 +133,18 @@ export function createServerTelemetry(
 		version: config.release,
 	};
 
-	const analytics = active
-		? new Analytics({
-				writeKey: config.writeKey,
-				host: config.host,
-				path: config.path ?? "/v1/batch",
-				...(config.flushAt !== undefined ? { flushAt: config.flushAt } : {}),
-				...(config.flushInterval !== undefined
-					? { flushInterval: config.flushInterval }
-					: {}),
-			})
-		: null;
+	const analytics =
+		active && config.writeKey && config.host
+			? new Analytics({
+					writeKey: config.writeKey,
+					host: config.host,
+					path: config.path ?? "/v1/batch",
+					...(config.flushAt !== undefined ? { flushAt: config.flushAt } : {}),
+					...(config.flushInterval !== undefined
+						? { flushInterval: config.flushInterval }
+						: {}),
+				})
+			: null;
 	analytics?.on("error", (err) => {
 		warn(`telemetry: delivery failed: ${String(err.reason ?? err.code)}`);
 	});
@@ -152,8 +179,21 @@ export function createServerTelemetry(
 		environment: config.environment ?? "production",
 	});
 
+	function reportError(err: unknown): void {
+		if (sentry && !isExpectedError(err)) sentry.captureException(err);
+	}
+
 	return {
 		active,
+		reportError,
+		reportLoggedError(record) {
+			if (record.error !== undefined) reportError(record.error);
+			else
+				sentry?.captureMessage(
+					record.message,
+					record.level === "FATAL" ? "fatal" : "error",
+				);
+		},
 		track(params) {
 			const result = checkEvent(params.event, params.properties);
 			for (const problem of result.problems) warn(`telemetry: ${problem}`);
@@ -210,6 +250,20 @@ export function identify(params: IdentifyParams): void {
 
 export async function flush(): Promise<void> {
 	await slot()[SLOT]?.flush();
+}
+
+/**
+ * Report an error through the process's client: what a request middleware or
+ * server-function middleware calls when a handler throws. Nothing before
+ * `initServerTelemetry` or without a DSN.
+ */
+export function reportServerError(err: unknown): void {
+	slot()[SLOT]?.reportError(err);
+}
+
+/** Pass to `@viktorbarzin/log`'s `onErrorRecord`, so logged errors reach Sentry too. */
+export function reportLoggedError(record: LoggedError): void {
+	slot()[SLOT]?.reportLoggedError(record);
 }
 
 /** Send what is queued and drop the process's client; for shutdown. */

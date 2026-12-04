@@ -24,6 +24,7 @@ import {
 	connectionBudget,
 	isCloud,
 	realtimeEnabled,
+	serverErrorDsn,
 	serviceInfo,
 	telemetrySettings,
 } from "./env.server";
@@ -101,13 +102,13 @@ describe("telemetry", () => {
 			...keyed,
 			TELEMETRY_EVENTS_URL: undefined,
 			TELEMETRY_SITE_ID: undefined,
-			SENTRY_DSN: undefined,
+			SENTRY_BROWSER_DSN: undefined,
 		});
 		expect(telemetrySettings()).toMatchObject({
 			writeKey: "wk",
 			eventsUrl: "http://event-pipeline.rybbit.svc.cluster.local",
 			siteId: "1",
-			dsn: null,
+			browserDsn: null,
 			productionHosts: ["viktorbarzin.me"],
 		});
 	});
@@ -117,18 +118,44 @@ describe("telemetry", () => {
 		expect(telemetrySettings()).toBeNull();
 	});
 
-	test("the events URL, site id and DSN come from the environment", () => {
+	test("the events URL, site id and browser DSN come from the environment", () => {
 		setEnv({
 			...keyed,
 			TELEMETRY_EVENTS_URL: "http://pipeline.example.invalid",
 			TELEMETRY_SITE_ID: "7",
-			SENTRY_DSN: "https://k@app.example/_t/x/3",
+			SENTRY_DSN: "http://secret@glitchtip.example.invalid/4",
+			SENTRY_BROWSER_DSN: "https://k@app.example/_t/x/3",
 		});
 		expect(telemetrySettings()).toMatchObject({
 			eventsUrl: "http://pipeline.example.invalid",
 			siteId: "7",
-			dsn: "https://k@app.example/_t/x/3",
+			browserDsn: "https://k@app.example/_t/x/3",
 		});
+		// The server DSN carries the server project's secret key: never to the browser.
+		expect(JSON.stringify(telemetrySettings())).not.toContain("secret@");
+	});
+});
+
+describe("serverErrorDsn", () => {
+	test("is read without a write key, so errors reach GlitchTip without product events", () => {
+		setEnv({
+			TELEMETRY: undefined,
+			TELEMETRY_WRITE_KEY: undefined,
+			TELEMETRY_WRITE_KEY_FILE: undefined,
+			SENTRY_DSN: "http://secret@glitchtip.example.invalid/4",
+		});
+		expect(telemetrySettings()).toBeNull();
+		expect(serverErrorDsn()).toBe("http://secret@glitchtip.example.invalid/4");
+	});
+
+	test("is null when unset or when TELEMETRY is off", () => {
+		setEnv({ SENTRY_DSN: undefined, SENTRY_DSN_FILE: undefined });
+		expect(serverErrorDsn()).toBeNull();
+		setEnv({
+			SENTRY_DSN: "http://secret@glitchtip.example.invalid/4",
+			TELEMETRY: "off",
+		});
+		expect(serverErrorDsn()).toBeNull();
 	});
 });
 

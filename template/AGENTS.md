@@ -343,14 +343,25 @@ is pinned to an exact version here and upgraded by hand.
 
 ## Telemetry and logs
 
-Telemetry is on by default (app-kit ADR-0002, infra ADR-0041). It starts
-whenever `TELEMETRY_WRITE_KEY` (or `TELEMETRY_WRITE_KEY_FILE`) is set, and
-stays off in local runs and tests, which have no key.
+Telemetry is on by default (app-kit ADR-0002, infra ADR-0041). Product
+events start whenever `TELEMETRY_WRITE_KEY` (or `TELEMETRY_WRITE_KEY_FILE`)
+is set; server error reports start whenever `SENTRY_DSN` is set. Both stay
+off in local runs and tests, which have neither.
+
+Every server error reaches GlitchTip: a server function that throws is
+reported by `reportFunctionErrors` in `src/start.ts`, and everything else
+that fails is an ERROR log line (Nitro logs a route that throws, `handleApi`
+logs an /api error), which `nitro-plugin.server.ts` reports through
+`onErrorRecord(reportLoggedError)`. So `log.error(...)` and `console.error`
+are reports too: log at ERROR only what someone should fix. What normal flow
+throws (a redirect, a not-found, a thrown Response, an `ApiError` below 500)
+is not reported.
 
 | Env | Meaning | Default |
 |---|---|---|
 | `TELEMETRY_WRITE_KEY` | the app's write key, Vault `secret/rybbit` `write_keys` | unset: telemetry off |
-| `SENTRY_DSN` | the GlitchTip DSN, `https://<key>@<app host>/_t/x/<project>` | unset: no error reports |
+| `SENTRY_DSN` | the server's GlitchTip DSN: the `<app>-server` project, inside the cluster; its key stays secret | unset: no server error reports |
+| `SENTRY_BROWSER_DSN` | the browser's GlitchTip DSN, `https://<key>@<app host>/_t/x/<project>`: the `<app>` project | unset: no browser error reports |
 | `TELEMETRY_SITE_ID` | the Rybbit site | `app.telemetry.siteId` (1) |
 | `TELEMETRY_EVENTS_URL` | the event pipeline, for server-side events | `http://event-pipeline.rybbit.svc.cluster.local` |
 | `SERVICE_VERSION` | the release: on Cloud, the running Deploy's commit; elsewhere, set in the image by this repo's CI build | `dev` |
