@@ -220,7 +220,7 @@ describe("template build.yml", () => {
 			jobs: Record<string, { "runs-on": string }>;
 		};
 		expect(raw.on.push).toBeUndefined();
-		expect(raw.jobs.build["runs-on"]).toBe(
+		expect(raw.jobs.build?.["runs-on"]).toBe(
 			"${{ inputs.runner || 'ubuntu-latest' }}",
 		);
 		const route = await readFile(
