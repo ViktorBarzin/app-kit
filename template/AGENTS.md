@@ -370,83 +370,25 @@ is not reported.
 
 To opt out for good, set `telemetry.enabled: false` in `src/app.config.ts`.
 
-### Turn on error reports
+### Error reports and logs need no setup
 
-Logs need no setup: the app writes JSON lines to stdout, and the cluster
-ships every pod's output to Loki (`cloud logs` on Cloud, Grafana
-elsewhere). Error reports need two GlitchTip projects and their DSNs.
-Do these steps once per app, on the infra path, with infra admin
-access (kubectl in `glitchtip`, Vault writes):
+- Logs: the app writes JSON lines to stdout, and the cluster ships every
+  pod's output to Loki (`cloud logs` on Cloud, Grafana elsewhere).
+- Errors on the infra path: the `tanstack_app` module's first apply creates
+  the GlitchTip projects `starter` (browser) and `starter-server` (server),
+  stores their DSNs in Vault `secret/glitchtip` (`dsn_starter`,
+  `dsn_starter_server`) and gives the pod `SENTRY_DSN` and
+  `SENTRY_BROWSER_DSN` from the `starter-errors` Secret. Do not set either
+  name yourself: the module refuses it. `error_reports = false` on the
+  module turns this off.
+- Errors on Cloud: Cloud creates a `server` and a `browser` project for
+  each App in GlitchTip org `cloud` and sets both names. They are reserved,
+  so `cloud secrets set` refuses them. Cloud deletes the projects when the
+  App leaves the Project or the Project is purged.
 
-1. Create the projects `starter` (browser) and `starter-server` (server)
-   and store their DSNs. The commands print no keys, and a second run
-   changes nothing:
-
-   ```sh
-   read -r web_id web_key srv_id srv_key < <(kubectl -n glitchtip exec deploy/glitchtip -c glitchtip -- ./manage.py shell -c "
-   from apps.organizations_ext.models import Organization
-   from apps.projects.models import Project, ProjectKey
-   org = Organization.objects.get(slug='viktor')
-   out = []
-   for slug in ('starter', 'starter-server'):
-       p, _ = Project.objects.get_or_create(organization=org, slug=slug, defaults={'name': slug})
-       k = ProjectKey.objects.filter(project=p).first() or ProjectKey.objects.create(project=p)
-       out += [str(p.id), k.public_key.hex]
-   print(' '.join(out))" | tail -1)
-   web="https://$web_key@starter.viktorbarzin.me/_t/x/$web_id"
-   srv="http://$srv_key@glitchtip.glitchtip.svc.cluster.local/$srv_id"
-   vault kv patch -method=rw secret/glitchtip dsn_starter="$web" dsn_starter_server="$srv"
-   vault kv patch -method=rw secret/starter sentry_browser_dsn="$web" sentry_dsn="$srv"
-   unset web_key srv_key web srv
-   ```
-
-   Use the app's real host if it is not `starter.viktorbarzin.me`.
-2. In the infra stack, add to the `module "app"` block:
-
-   ```hcl
-   app_secret_env = {
-     SENTRY_DSN         = "sentry_dsn"
-     SENTRY_BROWSER_DSN = "sentry_browser_dsn"
-   }
-   ```
-
-   Land it and wait for the rollout: `homelab deploy wait starter/starter`.
-3. Check that the pod gets both (the image has no shell tools, so read
-   the Deployment); this prints `2`:
-
-   ```sh
-   kubectl -n starter get deploy starter -o jsonpath='{.spec.template.spec.containers[?(@.name=="starter")].env[*].name}' | tr ' ' '\n' | grep -c '^SENTRY_'
-   ```
-
-The daily error bridge then picks up server Errors from `starter-server`
-and files them for the fixer; browser Errors in `starter` wait for
-Viktor's `approved`.
-
-On Cloud, error reports are not available yet. Cloud's network rules let
-an App reach only Postgres, Authentik, Garage and the internet, not
-GlitchTip, and creating the projects needs infra admin access. Leave
-`SENTRY_DSN` unset there: errors still show in `cloud logs`.
-
-- The browser loads the Rybbit script and the Segment client only on the
-  production hosts in `app.telemetry.productionHosts`, so local dev sends
-  nothing. Pageviews and replay need no code.
-- Product events are `noun.past_verb` with snake_case property keys:
-  `track("item.created", { item_id })` from `@viktorbarzin/telemetry/browser`
-  in components, or `track({ event, properties, userId })` from
-  `@viktorbarzin/telemetry/server` in server code (see `items.functions.ts`).
-  Both drop events the pipeline would reject; the server logs why.
-- Sign-in reloads the page, and `components/telemetry.tsx` then identifies
-  the person by their `sub`. Call `reset()` from the browser entry on
-  sign-out.
-- Use `requireMember` from `auth.server.ts` in server functions: it puts the
-  person's `sub` on the request's log lines as `enduser.id`. Extras you pass
-  to a logger are snake_case.
-- Access lines (`request`, with the path and status) cover only `/api/*`
-  routes (`observeRequest` in `src/start.ts`). Server functions and page
-  loads log only errors and what the code logs, so `cloud logs` shows no
-  line for them. To see a failing server function there, log it yourself
-  inside the handler after `requireMember`, whose request context tags the
-  line with the person.
+Server Errors from `starter-server` go to the daily error bridge only once
+its slug is in the bridge's `projects.json` (claude-agent-service); Cloud
+App errors stay in GlitchTip. Browser Errors wait for Viktor's `approved`.
 
 ## Database
 

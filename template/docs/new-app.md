@@ -139,27 +139,23 @@ becomes `my_app`), and step 2 writes those too.
    image on the `migrate` init container and the app container.
 
 9. **Telemetry** (on by default; skip to opt out, or set
-   `telemetry.enabled: false` in `src/app.config.ts`). Follow the infra
-   runbook `docs/runbooks/product-analytics.md`, "Add an Instrumented app":
-   a write key in `secret/rybbit` `write_keys`, `starter` in
-   `local.analytics_apps` of `stacks/rybbit/event_pipeline.tf`, and two
-   GlitchTip projects: `starter-server` (its in-cluster DSN, whose key stays
-   secret) and `starter` (the browser's DSN on `/_t/x/`, whose key is
-   public); AGENTS.md, "Turn on error reports", has the commands. Copy
-   them into `secret/starter` as `telemetry_write_key`, `sentry_dsn` and
-   `sentry_browser_dsn`, and add to the `module "app"` block:
+   `telemetry.enabled: false` in `src/app.config.ts`). Error reports need
+   nothing: the module creates the GlitchTip projects and sets
+   `SENTRY_DSN` and `SENTRY_BROWSER_DSN` on its first apply (AGENTS.md,
+   "Error reports and logs need no setup"). For product events, follow the
+   infra runbook `docs/runbooks/product-analytics.md`, "Add an Instrumented
+   app": a write key in `secret/rybbit` `write_keys` and `starter` in
+   `local.analytics_apps` of `stacks/rybbit/event_pipeline.tf`. Copy the
+   key into `secret/starter` as `telemetry_write_key`, and add to the
+   `module "app"` block:
 
    ```hcl
    app_secret_env = {
      TELEMETRY_WRITE_KEY = "telemetry_write_key"
-     SENTRY_DSN          = "sentry_dsn"
-     SENTRY_BROWSER_DSN  = "sentry_browser_dsn"
    }
    ```
 
    The other settings have defaults (AGENTS.md, "Telemetry and logs").
-   Server errors are reported once `SENTRY_DSN` is set, with or without the
-   write key.
 
 10. **Check it live**: `homelab deploy wait starter/starter`, then sign in at
     `https://starter.viktorbarzin.me`. As the seeded member and admin you see

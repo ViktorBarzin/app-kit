@@ -730,8 +730,9 @@ sequenceDiagram
   `track("item.created", { item_id })` go to the event pipeline, and errors go
   to GlitchTip: server errors through `SENTRY_DSN` (every thrown server
   function, route and /api error, and every ERROR log line, with or without
-  the write key), browser errors through `SENTRY_BROWSER_DSN`. Local runs
-  send nothing. Set `telemetry.enabled: false` in `src/app.config.ts` to opt
+  the write key), browser errors through `SENTRY_BROWSER_DSN`. The
+  `tanstack_app` module and Cloud create the GlitchTip projects and set both
+  names, so error reports need no setup. Local runs send nothing. Set `telemetry.enabled: false` in `src/app.config.ts` to opt
   out of product events.
 
 ## Build and deploy
