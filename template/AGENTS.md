@@ -370,6 +370,63 @@ is not reported.
 
 To opt out for good, set `telemetry.enabled: false` in `src/app.config.ts`.
 
+### Turn on error reports
+
+Logs need no setup: the app writes JSON lines to stdout, and the cluster
+ships every pod's output to Loki (`cloud logs` on Cloud, Grafana
+elsewhere). Error reports need two GlitchTip projects and their DSNs.
+Do these steps once per app, on the infra path, with infra admin
+access (kubectl in `glitchtip`, Vault writes):
+
+1. Create the projects `starter` (browser) and `starter-server` (server)
+   and store their DSNs. The commands print no keys, and a second run
+   changes nothing:
+
+   ```sh
+   read -r web_id web_key srv_id srv_key < <(kubectl -n glitchtip exec deploy/glitchtip -c glitchtip -- ./manage.py shell -c "
+   from apps.organizations_ext.models import Organization
+   from apps.projects.models import Project, ProjectKey
+   org = Organization.objects.get(slug='viktor')
+   out = []
+   for slug in ('starter', 'starter-server'):
+       p, _ = Project.objects.get_or_create(organization=org, slug=slug, defaults={'name': slug})
+       k = ProjectKey.objects.filter(project=p).first() or ProjectKey.objects.create(project=p)
+       out += [str(p.id), k.public_key.hex]
+   print(' '.join(out))" | tail -1)
+   web="https://$web_key@starter.viktorbarzin.me/_t/x/$web_id"
+   srv="http://$srv_key@glitchtip.glitchtip.svc.cluster.local/$srv_id"
+   vault kv patch -method=rw secret/glitchtip dsn_starter="$web" dsn_starter_server="$srv"
+   vault kv patch -method=rw secret/starter sentry_browser_dsn="$web" sentry_dsn="$srv"
+   unset web_key srv_key web srv
+   ```
+
+   Use the app's real host if it is not `starter.viktorbarzin.me`.
+2. In the infra stack, add to the `module "app"` block:
+
+   ```hcl
+   app_secret_env = {
+     SENTRY_DSN         = "sentry_dsn"
+     SENTRY_BROWSER_DSN = "sentry_browser_dsn"
+   }
+   ```
+
+   Land it and wait for the rollout: `homelab deploy wait starter/starter`.
+3. Check that the pod gets both (the image has no shell tools, so read
+   the Deployment); this prints `2`:
+
+   ```sh
+   kubectl -n starter get deploy starter -o jsonpath='{.spec.template.spec.containers[?(@.name=="starter")].env[*].name}' | tr ' ' '\n' | grep -c '^SENTRY_'
+   ```
+
+The daily error bridge then picks up server Errors from `starter-server`
+and files them for the fixer; browser Errors in `starter` wait for
+Viktor's `approved`.
+
+On Cloud, error reports are not available yet. Cloud's network rules let
+an App reach only Postgres, Authentik, Garage and the internet, not
+GlitchTip, and creating the projects needs infra admin access. Leave
+`SENTRY_DSN` unset there: errors still show in `cloud logs`.
+
 - The browser loads the Rybbit script and the Segment client only on the
   production hosts in `app.telemetry.productionHosts`, so local dev sends
   nothing. Pageviews and replay need no code.

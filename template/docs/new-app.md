@@ -145,8 +145,9 @@ becomes `my_app`), and step 2 writes those too.
    `local.analytics_apps` of `stacks/rybbit/event_pipeline.tf`, and two
    GlitchTip projects: `starter-server` (its in-cluster DSN, whose key stays
    secret) and `starter` (the browser's DSN on `/_t/x/`, whose key is
-   public). Copy them into `secret/starter` as `telemetry_write_key`,
-   `sentry_dsn` and `sentry_browser_dsn`, and add to the `module "app"` block:
+   public); AGENTS.md, "Turn on error reports", has the commands. Copy
+   them into `secret/starter` as `telemetry_write_key`, `sentry_dsn` and
+   `sentry_browser_dsn`, and add to the `module "app"` block:
 
    ```hcl
    app_secret_env = {
