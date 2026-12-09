@@ -3,6 +3,8 @@
  * 127.0.0.1 port (plus a METRICS_PORT listener), a cookie jar, and a redirect
  * follower that behaves like a browser.
  */
+import { existsSync } from "node:fs";
+import { readdir, readFile, readlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 export async function freePort(): Promise<number> {
@@ -14,6 +16,49 @@ export async function freePort(): Promise<number> {
 	const port = probe.port as number;
 	await probe.stop(true);
 	return port;
+}
+
+/** A LISTEN row of /proc/net/tcp is in state 0A. */
+const TCP_LISTEN = "0A";
+
+/** The socket inodes of /proc/net/tcp and tcp6 that listen on `port`. */
+async function listeningSockets(port: number): Promise<Set<string>> {
+	const inodes = new Set<string>();
+	for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+		const text = await readFile(table, "utf8").catch(() => "");
+		for (const line of text.split("\n").slice(1)) {
+			// sl local_address rem_address st ... uid timeout inode
+			const fields = line.trim().split(/\s+/);
+			const local = fields[1];
+			const inode = fields[9];
+			if (local === undefined || inode === undefined) continue;
+			const localPort = Number.parseInt(local.split(":")[1] ?? "", 16);
+			if (fields[3] === TCP_LISTEN && localPort === port) inodes.add(inode);
+		}
+	}
+	return inodes;
+}
+
+/**
+ * Does process `pid` hold a socket that listens on TCP `port`? It reads
+ * /proc, so it answers only on Linux; elsewhere it is always false. A
+ * process that has exited holds nothing.
+ */
+export async function listensOn(pid: number, port: number): Promise<boolean> {
+	const inodes = await listeningSockets(port);
+	if (inodes.size === 0) return false;
+	let fds: string[];
+	try {
+		fds = await readdir(`/proc/${pid}/fd`);
+	} catch {
+		return false;
+	}
+	for (const fd of fds) {
+		const target = await readlink(`/proc/${pid}/fd/${fd}`).catch(() => "");
+		const inode = /^socket:\[(\d+)\]$/.exec(target)?.[1];
+		if (inode !== undefined && inodes.has(inode)) return true;
+	}
+	return false;
 }
 
 export interface BuiltServer {
@@ -101,18 +146,30 @@ export async function startBuiltServer(
 		for await (const chunk of stream)
 			logs.push(...decoder.decode(chunk).split("\n").filter(Boolean));
 	};
-	void pump(proc.stdout);
-	void pump(proc.stderr);
+	const pumped = Promise.all([pump(proc.stdout), pump(proc.stderr)]);
 	const deadline = Date.now() + (opts.startTimeoutMs ?? 15_000);
+	// Another process can take the port between freePort and the child's
+	// bind, and answer 200 on /healthz while the child still loads. So an
+	// answer counts only while the child itself listens on the port. Where
+	// /proc cannot say (not Linux), any answer counts, as before.
+	const checkListener = existsSync("/proc/net/tcp");
 	for (;;) {
-		try {
-			const res = await fetch(`${origin}/healthz`);
-			if (res.ok) break;
-		} catch {
-			// not listening yet
-		}
+		const ok = await fetch(`${origin}/healthz`, {
+			signal: AbortSignal.timeout(2_000),
+		})
+			.then((res) => res.ok)
+			.catch(() => false); // not listening yet
+		if (
+			ok &&
+			proc.exitCode === null &&
+			(!checkListener || (await listensOn(proc.pid, port)))
+		)
+			break;
 		if (proc.exitCode !== null || Date.now() > deadline) {
 			proc.kill(9);
+			await proc.exited;
+			// The output may still be in the pipes, e.g. its EADDRINUSE error.
+			await Promise.race([pumped, Bun.sleep(1_000)]);
 			throw new Error(`server did not start:\n${logs.join("\n")}`);
 		}
 		await Bun.sleep(100);

@@ -9,6 +9,7 @@ export {
 	follow,
 	freePort,
 	type Hop,
+	listensOn,
 	SCRUBBED_ENV,
 	type StartBuiltServerOptions,
 	startBuiltServer,

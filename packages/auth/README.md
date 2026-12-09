@@ -59,7 +59,7 @@ prefix, timing and metric prefix is a config input (see `AppAuthConfig`).
 | `createAuthentikClient`, `AuthentikUnavailable`, `AuthentikNotConfigured` | the three Authentik API calls |
 | metrics (prefix `p`, default `auth`) | `p_membership_checks_total{outcome}`, `p_api_token_verifications_total{outcome}`, `p_csrf_rejections_total`, `p_sign_ins_total{outcome}`, `p_cloud_edge_refusals_total` |
 | `@viktorbarzin/auth/schema` | `auth_user`, `auth_session`, `auth_account`, `auth_verification`, `member_checks`, `access_requests` for the app's Drizzle schema |
-| `@viktorbarzin/auth/testing` | `startMockAuthentik` (OIDC provider plus the API calls), `startBuiltServer`, `CookieJar`, `follow` |
+| `@viktorbarzin/auth/testing` | `startMockAuthentik` (OIDC provider plus the API calls), `startBuiltServer` (which counts a `/healthz` answer only while its own child listens on the port; on Linux, where it reads `/proc`), `listensOn`, `CookieJar`, `follow` |
 
 ## Cloud mode
 

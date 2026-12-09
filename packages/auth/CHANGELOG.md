@@ -1,5 +1,20 @@
 # @viktorbarzin/auth
 
+## 1.1.2
+
+### Patch Changes
+
+- `startBuiltServer` from `@viktorbarzin/auth/testing` counts a `/healthz`
+  answer only while its own child listens on the port. Another process can
+  take the port between `freePort` and the child's bind and answer 200 on
+  `/healthz` while the child still loads its bundle. Before, the start
+  returned that process's origin. Now it waits for the child, and fails with
+  the child's EADDRINUSE error when the child cannot bind. The check reads `/proc`,
+  so it runs on Linux; elsewhere any answer counts, as before. A failed start
+  now waits up to 1 s for the child's output, so its error holds the server's
+  last lines, and each `/healthz` request gives up after 2 s. The new
+  `listensOn(pid, port)` says whether a process listens on a TCP port.
+
 ## 1.1.1
 
 ### Patch Changes
