@@ -561,9 +561,10 @@ caller of the module, and `stacks/reels` adds a file volume and a worker.
 ## Run locally
 
 ```sh
-docker run -d -e POSTGRES_PASSWORD=dev -p 127.0.0.1:5433:5432 postgres:18
 bun install
-export DATABASE_URL=postgres://postgres:dev@127.0.0.1:5433/postgres
+export DATABASE_URL=$(devpg start --image postgres:18)   # on the devvm: data in RAM, prints the URL
+# elsewhere: docker run -d --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=dev -p 127.0.0.1:5433:5432 postgres:18
+#            export DATABASE_URL=postgres://postgres:dev@127.0.0.1:5433/postgres
 bun run build && bun run migrate
 DEV_USER=me PORT=3100 bun run dev        # http://127.0.0.1:3100, signed in as "me"
 ```

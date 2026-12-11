@@ -48,8 +48,8 @@ The database, LISTEN and HTTP tests run when `TEST_DATABASE_URL` points at a
 Postgres where that role may create databases:
 
 ```sh
-docker run -d --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=ci -p 127.0.0.1::5432 postgres:18
-export TEST_DATABASE_URL=postgres://postgres:ci@127.0.0.1:<port>/postgres
+export TEST_DATABASE_URL=$(devpg start --image postgres:18)   # on the devvm
+# elsewhere: docker run -d --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=ci -p 127.0.0.1::5432 postgres:18
 ```
 
 ## Releasing

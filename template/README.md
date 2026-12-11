@@ -23,12 +23,13 @@ on an older one.
 
 ## Run locally
 
-With a Postgres you can reach (a throwaway `docker run -e
-POSTGRES_PASSWORD=dev -p 127.0.0.1:5433:5432 postgres:18` works):
+With a Postgres you can reach. On the devvm, `devpg` starts a throwaway one
+with its data in RAM; elsewhere, `docker run -d --tmpfs /var/lib/postgresql
+-e POSTGRES_PASSWORD=dev -p 127.0.0.1:5433:5432 postgres:18` does the same.
 
 ```sh
 bun install
-export DATABASE_URL=postgres://postgres:dev@127.0.0.1:5433/postgres
+export DATABASE_URL=$(devpg start --image postgres:18)   # devvm; else postgres://postgres:dev@127.0.0.1:5433/postgres
 bun run build && bun run migrate          # applies drizzle/ to that database
 DEV_USER=me PORT=3100 bun run dev         # http://127.0.0.1:3100, signed in as "me"
 ```
