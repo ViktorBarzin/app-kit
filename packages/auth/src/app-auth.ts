@@ -2,7 +2,8 @@
  * App-side sign-in against Authentik (ADR-0001, Identity and access):
  * Better Auth's generic OAuth with PKCE and a verified id_token, sessions in
  * the app's database (Drizzle adapter), host-only `__Host-` cookies, exact
- * trustedOrigins, sessions capped at 7 days and never extended, and no
+ * trustedOrigins, sessions capped at 7 days and never extended (or, with
+ * `sessionIdleSeconds`, renewed on use and ended when idle), and no
  * `offline_access`. Plus bearer tokens for non-browser clients, the 15-minute
  * membership re-check, request + approve, and the CSRF origin check.
  *
@@ -98,6 +99,7 @@ function resolve<TExtra extends object>(config: AppAuthConfig<TExtra>) {
 		scopes: config.scopes ?? [...DEFAULTS.scopes],
 		sessionMaxAgeSeconds:
 			config.sessionMaxAgeSeconds ?? DEFAULTS.sessionMaxAgeSeconds,
+		sessionIdleSeconds: config.sessionIdleSeconds ?? null,
 		cookiePrefix: config.cookiePrefix ?? `__Host-${config.appSlug}`,
 		clientIpHeader: config.clientIpHeader ?? DEFAULTS.clientIpHeader,
 		apiTokenAudiences:
@@ -143,9 +145,19 @@ function buildBetterAuth<TExtra extends object>(
 		user: { modelName: "auth_user" },
 		session: {
 			modelName: "auth_session",
-			expiresIn: cfg.sessionMaxAgeSeconds,
-			// An absolute cap: the expiry is never pushed out.
-			disableSessionRefresh: true,
+			...(cfg.sessionIdleSeconds === null
+				? {
+						expiresIn: cfg.sessionMaxAgeSeconds,
+						// An absolute cap: the expiry is never pushed out.
+						disableSessionRefresh: true,
+					}
+				: {
+						// Idle sessions: getSession pushes the expiry out (row and
+						// cookie) once the last renewal is older than updateAge.
+						expiresIn: cfg.sessionIdleSeconds,
+						updateAge: DEFAULTS.sessionRenewAfterSeconds,
+						disableSessionRefresh: false,
+					}),
 			cookieCache: { enabled: false },
 		},
 		account: {
@@ -242,6 +254,13 @@ export interface AppAuth<TExtra extends object> {
 	): Promise<Membership>;
 	/** The 403 envelope for a refused cross-origin request, or null to let it through. */
 	csrfRejection(request: Request): Response | null;
+	/**
+	 * `response` with the session cookies that resolving `request` produced:
+	 * a renewed cookie under `sessionIdleSeconds`, or one that clears an
+	 * expired session. Call it from request middleware on every response;
+	 * handleApi already does. A cookie the response sets itself wins.
+	 */
+	withSessionCookies(request: Request, response: Response): Response;
 }
 
 function redirect(location: string, extra?: HeadersInit): Response {
@@ -258,6 +277,40 @@ function withCookies(response: Response, from: Headers): Response {
 	return response;
 }
 
+/** Set-Cookie headers waiting for `request`'s response, keyed by cookie name. */
+const pendingCookies = new WeakMap<Request, Map<string, string>>();
+
+function cookieName(setCookie: string): string {
+	return setCookie.slice(0, setCookie.indexOf("=")).trim();
+}
+
+function rememberCookies(request: Request, from: Headers): void {
+	const cookies = from.getSetCookie();
+	if (cookies.length === 0) return;
+	const pending = pendingCookies.get(request) ?? new Map<string, string>();
+	for (const cookie of cookies) pending.set(cookieName(cookie), cookie);
+	pendingCookies.set(request, pending);
+}
+
+function withSessionCookies(request: Request, response: Response): Response {
+	const pending = pendingCookies.get(request);
+	if (!pending) return response;
+	pendingCookies.delete(request);
+	const own = new Set(response.headers.getSetCookie().map(cookieName));
+	const cookies = [...pending]
+		.filter(([name]) => !own.has(name))
+		.map(([, cookie]) => cookie);
+	try {
+		for (const cookie of cookies) response.headers.append("set-cookie", cookie);
+		return response;
+	} catch {
+		// A Response from fetch or Response.redirect has immutable headers.
+		const copy = new Response(response.body, response);
+		for (const cookie of cookies) copy.headers.append("set-cookie", cookie);
+		return copy;
+	}
+}
+
 function authKey<TExtra extends object>(cfg: Resolved<TExtra>): string {
 	return JSON.stringify([
 		cfg.appName,
@@ -268,6 +321,7 @@ function authKey<TExtra extends object>(cfg: Resolved<TExtra>): string {
 		cfg.basePath,
 		cfg.scopes,
 		cfg.sessionMaxAgeSeconds,
+		cfg.sessionIdleSeconds,
 		cfg.cookiePrefix,
 		cfg.clientIpHeader,
 	]);
@@ -505,12 +559,17 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 		if (!request.headers.get("cookie")) return null;
 		const auth = getAuth();
 		if (!auth) return null;
-		const found = await auth.api.getSession({
-			headers: request.headers,
-			query: { disableCookieCache: true, disableRefresh: true },
-		});
-		if (!found) return null;
 		const cfg = current();
+		const idle = cfg.sessionIdleSeconds !== null;
+		const { headers, response: found } = await auth.api.getSession({
+			headers: request.headers,
+			query: { disableCookieCache: true, disableRefresh: !idle },
+			returnHeaders: true,
+		});
+		// A renewal sends a fresh session cookie; an expired session, one that
+		// clears it. Both reach the browser through withSessionCookies.
+		if (idle) rememberCookies(request, headers);
+		if (!found) return null;
 		const db = cfg.db();
 		const [account] = await db
 			.select({ sub: authAccount.accountId })
@@ -664,11 +723,13 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 		async handleApi(request, fn, toError) {
 			const respond =
 				toError ?? createErrorResponder({ logger: logger("api") });
+			let response: Response;
 			try {
-				return await fn(await requireUser(request));
+				response = await fn(await requireUser(request));
 			} catch (err) {
-				return respond(err, request);
+				response = respond(err, request);
 			}
+			return withSessionCookies(request, response);
 		},
 		async accessStatus(request, opts = {}) {
 			let user = await resolveUser(request);
@@ -789,5 +850,6 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 			metrics().csrfRejections.inc();
 			return errorResponse(403, "forbidden", "cross-origin request refused");
 		},
+		withSessionCookies,
 	};
 }

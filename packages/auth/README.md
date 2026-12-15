@@ -4,7 +4,8 @@ App-side sign-in against Authentik, built on Better Auth 1.7:
 
 - generic OAuth with PKCE and a verified id_token, sessions in the app's own
   database (Drizzle adapter), host-only `__Host-` cookies, exact trusted
-  origins, a 7-day absolute session cap, no `offline_access`, and a single
+  origins, a 7-day absolute session cap (or opt-in idle sessions), no
+  `offline_access`, and a single
   `prompt=login` retry when the provider answers with its anonymous guest;
 - caller resolution: a bearer JWT, else the session cookie, else a dev user;
 - a membership re-check against the Authentik API every 15 minutes, which
@@ -52,7 +53,7 @@ prefix, timing and metric prefix is a config input (see `AppAuthConfig`).
 
 | Export | |
 |---|---|
-| `createAppAuth(config)` | `startSignIn`, `finishSignIn`, `handleAuthRequest`, `signInRedirect`, `startUrl`, `signInUrl`, `signOutUrl` (null: Better Auth signs out with a POST), `resolveUser`, `requireUser` (401 `unauthorized`, 403 `access_pending`), `handleApi`, `accessStatus`, `requireAdmin`, `listPendingRequests`, `approveRequest` (404 / 409 / 502), `currentMembership`, `csrfRejection`, `getAuth` |
+| `createAppAuth(config)` | `startSignIn`, `finishSignIn`, `handleAuthRequest`, `signInRedirect`, `startUrl`, `signInUrl`, `signOutUrl` (null: Better Auth signs out with a POST), `resolveUser`, `requireUser` (401 `unauthorized`, 403 `access_pending`), `handleApi`, `accessStatus`, `requireAdmin`, `listPendingRequests`, `approveRequest` (404 / 409 / 502), `currentMembership`, `csrfRejection`, `withSessionCookies`, `getAuth` |
 | `createCloudAuth(config)`, `CLOUD_HEADERS`, `CLOUD_DEFAULTS` | the same interface in cloud mode (below) |
 | `enrich(db, { sub, username })` (config) | extra per-user fields, looked up on each resolved request and once at sign-in |
 | `safeReturnPath`, `isSameOriginRequest`, `needsOriginCheck`, `membershipFromGroups` | the pure checks |
@@ -60,6 +61,54 @@ prefix, timing and metric prefix is a config input (see `AppAuthConfig`).
 | metrics (prefix `p`, default `auth`) | `p_membership_checks_total{outcome}`, `p_api_token_verifications_total{outcome}`, `p_csrf_rejections_total`, `p_sign_ins_total{outcome}`, `p_cloud_edge_refusals_total` |
 | `@viktorbarzin/auth/schema` | `auth_user`, `auth_session`, `auth_account`, `auth_verification`, `member_checks`, `access_requests` for the app's Drizzle schema |
 | `@viktorbarzin/auth/testing` | `startMockAuthentik` (OIDC provider plus the API calls), `startBuiltServer` (which counts a `/healthz` answer only while its own child listens on the port; on Linux, where it reads `/proc`), `listensOn`, `CookieJar`, `follow` |
+
+## Idle sessions
+
+By default a session ends `sessionMaxAgeSeconds` (7 days) after sign-in,
+however often it is used. Set `sessionIdleSeconds` to end it that many
+seconds after its last use instead:
+
+- A use more than a day after the last renewal renews the session: Better
+  Auth moves `auth_session.expires_at` forward and sends a new session cookie
+  with a fresh `Max-Age`. Uses within the day write nothing. So a session
+  ends between `sessionIdleSeconds` minus one day and `sessionIdleSeconds`
+  after its last use; pick several days or more.
+- An expired session is refused (401 `unauthorized`), its row deleted and
+  its cookie cleared.
+- The membership re-check every 15 minutes is unchanged, and still decides
+  who keeps access.
+
+The renewed cookie must reach the browser, or the browser drops the session
+when the sign-in cookie runs out even though the row lives on. `handleApi`
+adds it itself. Every other response, such as pages and server functions,
+gets it from `withSessionCookies` in the app's request middleware:
+
+<!-- typecheck-preamble
+import type { AppAuthConfig } from "@viktorbarzin/auth";
+declare const base: AppAuthConfig;
+-->
+```ts
+import { createAppAuth } from "@viktorbarzin/auth";
+
+export const appAuth = createAppAuth(() => ({
+	...base,
+	sessionIdleSeconds: 30 * 24 * 60 * 60,
+}));
+
+// Request middleware (TanStack Start: src/start.ts, requestMiddleware):
+export async function sessionCookies(
+	request: Request,
+	next: () => Promise<{ response: Response }>,
+) {
+	const result = await next();
+	return { ...result, response: appAuth.withSessionCookies(request, result.response) };
+}
+```
+
+`withSessionCookies` keys on the `Request` object, so pass the same one the
+session was resolved from (Start's `getRequest()` in a server function is the
+middleware's `request`). A cookie the response already sets wins. In cloud
+mode it returns the response unchanged.
 
 ## Cloud mode
 

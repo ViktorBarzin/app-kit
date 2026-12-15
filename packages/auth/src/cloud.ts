@@ -344,5 +344,7 @@ export function createCloudAuth<TExtra extends object = Record<never, never>>(
 			metrics().csrfRejections.inc();
 			return errorResponse(403, "forbidden", "cross-origin request refused");
 		},
+		// The edge owns sign-in: the app sets no session cookies.
+		withSessionCookies: (_request, response) => response,
 	};
 }

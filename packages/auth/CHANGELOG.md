@@ -1,5 +1,23 @@
 # @viktorbarzin/auth
 
+## 1.2.0
+
+### Minor Changes
+
+- Opt-in idle sessions. With `sessionIdleSeconds` set, a session ends that many
+  seconds after its last use instead of `sessionMaxAgeSeconds` after sign-in. A
+  use more than a day after the last renewal renews it: Better Auth moves
+  `auth_session.expires_at` forward and sends a new session cookie with a fresh
+  `Max-Age`; uses within the day write nothing. An expired session is refused,
+  its row deleted and its cookie cleared. Unset, sessions keep the 7-day
+  absolute cap and nothing changes.
+
+  The new `withSessionCookies(request, response)` adds the renewed (or
+  clearing) session cookie to a response. `handleApi` calls it itself; an app
+  that opts in calls it from its request middleware on every response, so pages
+  and server functions carry the cookie too. In cloud mode it returns the
+  response unchanged.
+
 ## 1.1.2
 
 ### Patch Changes

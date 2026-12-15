@@ -77,7 +77,17 @@ export interface AppAuthConfig<TExtra extends object = Record<never, never>> {
 	providerId?: string;
 	basePath?: string;
 	scopes?: string[];
+	/** Absolute session lifetime from sign-in; used while `sessionIdleSeconds` is unset. */
 	sessionMaxAgeSeconds?: number;
+	/**
+	 * Opt in to idle sessions: a session ends this many seconds after its last
+	 * renewal instead of `sessionMaxAgeSeconds` after sign-in. A use renews it
+	 * (database row and cookie) at most once a day, so it ends between one day
+	 * less than this and this long after the last use. Use several days or
+	 * more. The renewed cookie reaches the browser only on responses that pass
+	 * through `withSessionCookies`. Unset: the absolute cap.
+	 */
+	sessionIdleSeconds?: number;
 	cookiePrefix?: string;
 	/** The header the ingress sets to the client address (Traefik's real-ip plugin). */
 	clientIpHeader?: string;
@@ -117,6 +127,8 @@ export const DEFAULTS = {
 	scopes: ["openid", "profile", "email"],
 	/** ADR-0001: sessions have an absolute cap of 7 days. */
 	sessionMaxAgeSeconds: 7 * 24 * 60 * 60,
+	/** With sessionIdleSeconds: a session is renewed at most this often. */
+	sessionRenewAfterSeconds: 24 * 60 * 60,
 	clientIpHeader: "x-real-ip",
 	guestUsername: "guest",
 	/** ADR-0001: membership is re-asked after 15 minutes. */

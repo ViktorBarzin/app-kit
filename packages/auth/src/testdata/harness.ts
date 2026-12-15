@@ -87,24 +87,31 @@ export async function startHarness<
 		...patch,
 	});
 	const appAuth = createAppAuth(config);
+	const route = async (request: Request): Promise<Response> => {
+		const rejection = appAuth.csrfRejection(request);
+		if (rejection) return rejection;
+		const { pathname } = new URL(request.url);
+		if (pathname === "/api/auth/start") return appAuth.startSignIn(request);
+		if (pathname === "/api/auth/finish") return appAuth.finishSignIn(request);
+		if (pathname.startsWith("/api/auth/"))
+			return appAuth.handleAuthRequest(request);
+		if (
+			pathname === "/api/me" ||
+			pathname === "/api/events" ||
+			pathname === "/api/write"
+		)
+			return appAuth.handleApi(request, async (user) => Response.json(user));
+		// A page or server function: resolves the caller without handleApi.
+		if (pathname === "/page/me")
+			return Response.json(await appAuth.resolveUser(request));
+		return new Response("page", { status: 200 });
+	};
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
+		// The app's request middleware: every response gets the session cookies.
 		async fetch(request) {
-			const rejection = appAuth.csrfRejection(request);
-			if (rejection) return rejection;
-			const { pathname } = new URL(request.url);
-			if (pathname === "/api/auth/start") return appAuth.startSignIn(request);
-			if (pathname === "/api/auth/finish") return appAuth.finishSignIn(request);
-			if (pathname.startsWith("/api/auth/"))
-				return appAuth.handleAuthRequest(request);
-			if (
-				pathname === "/api/me" ||
-				pathname === "/api/events" ||
-				pathname === "/api/write"
-			)
-				return appAuth.handleApi(request, async (user) => Response.json(user));
-			return new Response("page", { status: 200 });
+			return appAuth.withSessionCookies(request, await route(request));
 		},
 	});
 	origin = `http://127.0.0.1:${server.port}`;

@@ -3,9 +3,30 @@
  * router wired to AppAuth, a real Postgres (TEST_DATABASE_URL) and the mock
  * Authentik. The template's HTTP test covers the same flow in a built app.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+	afterAll,
+	beforeAll,
+	describe,
+	expect,
+	setSystemTime,
+	test,
+} from "bun:test";
 import { adminUrl, type Harness, startHarness } from "./testdata/harness.js";
 import { CookieJar, follow } from "./testing/index.js";
+
+const DAY_MS = 24 * 3600 * 1000;
+const SESSION = "__Host-app.session_token";
+
+/** The session Set-Cookie headers on a response. */
+function sessionCookies(res: Response): string[] {
+	return res.headers.getSetCookie().filter((c) => c.startsWith(`${SESSION}=`));
+}
+
+/** A Set-Cookie header's Max-Age, in seconds. */
+function maxAge(header: string | undefined): number | null {
+	const match = /;\s*max-age=(\d+)/i.exec(header ?? "");
+	return match ? Number(match[1]) : null;
+}
 
 let h: Harness<{ team: string }>;
 const enriched: Array<{ sub: string | null; username: string }> = [];
@@ -99,6 +120,23 @@ describe.skipIf(!adminUrl)("browser sign-in", () => {
 		expect(await seconds()).toBe(7 * 24 * 3600);
 		await h.get("/api/me", jar);
 		expect(await seconds()).toBe(7 * 24 * 3600);
+	});
+
+	test("with sessionIdleSeconds unset, a use sends no new session cookie", async () => {
+		h.mock.addUser({
+			username: "capcookie@example.com",
+			groups: ["App Users"],
+		});
+		const { jar } = await h.signIn("capcookie@example.com");
+		const start = Date.now();
+		try {
+			setSystemTime(new Date(start + 2 * DAY_MS));
+			const res = await h.get("/page/me", jar);
+			expect(res.status).toBe(200);
+			expect(sessionCookies(res)).toEqual([]);
+		} finally {
+			setSystemTime();
+		}
 	});
 
 	test("a subject without an email gets a placeholder under the app slug", async () => {
@@ -206,6 +244,127 @@ describe.skipIf(!adminUrl)("browser sign-in", () => {
 		const text = await h.registry.metrics();
 		expect(text).toMatch(/^app_sign_ins_total\{outcome="member"\} [1-9]/m);
 		expect(text).toMatch(/^app_sign_ins_total\{outcome="guest"\} [1-9]/m);
+	});
+});
+
+describe.skipIf(!adminUrl)("idle sessions (sessionIdleSeconds)", () => {
+	const idle = 30 * 24 * 3600;
+	beforeAll(() => h.override({ sessionIdleSeconds: idle }));
+	afterAll(() => {
+		setSystemTime();
+		h.override({});
+	});
+
+	/** Seconds between two of the session's timestamps, computed in Postgres. */
+	const span = async (username: string) => {
+		const [row] = await h.sql`
+			select extract(epoch from (s.expires_at - s.created_at))::int as lifetime,
+				extract(epoch from (s.expires_at - s.updated_at))::int as left_after_update,
+				s.expires_at::text as expires_at, s.updated_at::text as updated_at
+			from auth_session s join auth_account a on a.user_id = s.user_id
+			join member_checks m on m.sub = a.account_id where m.username = ${username}`;
+		return row as
+			| {
+					lifetime: number;
+					left_after_update: number;
+					expires_at: string;
+					updated_at: string;
+			  }
+			| undefined;
+	};
+
+	test("sign-in sets a session and a cookie that last sessionIdleSeconds", async () => {
+		h.mock.addUser({ username: "idle0@example.com", groups: ["App Users"] });
+		const { jar } = await h.signIn("idle0@example.com");
+		expect((await span("idle0@example.com"))?.lifetime).toBe(idle);
+		const cookie = jar.raw.filter((c) => c.startsWith(`${SESSION}=`)).at(-1);
+		expect(maxAge(cookie)).toBe(idle);
+	});
+
+	test("a session used on day 29 is renewed: its row and its cookie move forward", async () => {
+		const user = h.mock.addUser({
+			username: "idle29@example.com",
+			groups: ["App Users"],
+		});
+		const { jar } = await h.signIn("idle29@example.com");
+		const start = Date.now();
+		try {
+			setSystemTime(new Date(start + 29 * DAY_MS));
+			h.mock.apiCalls.length = 0;
+			const res = await h.get("/api/me", jar);
+			expect(res.status).toBe(200);
+			// The row now ends 30 days after this use, 59 days after sign-in.
+			const row = await span("idle29@example.com");
+			expect(row?.left_after_update).toBe(idle);
+			expect(Math.round((row?.lifetime ?? 0) / 86_400)).toBe(59);
+			// The browser cookie follows, once, with a fresh Max-Age.
+			const renewed = sessionCookies(res);
+			expect(renewed).toHaveLength(1);
+			expect(maxAge(renewed[0])).toBe(idle);
+			// The 15-minute membership re-check still runs.
+			expect(h.mock.apiCalls).toContainEqual({
+				method: "GET",
+				path: "/core/users/",
+				token: h.mock.readerToken,
+			});
+			jar.store(res);
+			// Day 58: 29 days after the last use, past the sign-in's 30 days.
+			setSystemTime(new Date(start + 58 * DAY_MS));
+			const later = await h.get("/api/me", jar);
+			expect(later.status).toBe(200);
+			expect(await later.json()).toMatchObject({ sub: user.uid });
+		} finally {
+			setSystemTime();
+		}
+	});
+
+	test("a page that resolves the session without handleApi also renews the cookie", async () => {
+		h.mock.addUser({ username: "idlepage@example.com", groups: ["App Users"] });
+		const { jar } = await h.signIn("idlepage@example.com");
+		const start = Date.now();
+		try {
+			setSystemTime(new Date(start + 2 * DAY_MS));
+			const res = await h.get("/page/me", jar);
+			expect(res.status).toBe(200);
+			expect(await res.json()).toMatchObject({ via: "session" });
+			const renewed = sessionCookies(res);
+			expect(renewed).toHaveLength(1);
+			expect(maxAge(renewed[0])).toBe(idle);
+		} finally {
+			setSystemTime();
+		}
+	});
+
+	test("a session left unused for 31 days is refused and its cookie cleared", async () => {
+		h.mock.addUser({ username: "idle31@example.com", groups: ["App Users"] });
+		const { jar } = await h.signIn("idle31@example.com");
+		const start = Date.now();
+		try {
+			setSystemTime(new Date(start + 31 * DAY_MS));
+			const res = await h.get("/api/me", jar);
+			expect(res.status).toBe(401);
+			jar.store(res);
+			expect(jar.cookies.has(SESSION)).toBe(false);
+			expect(await span("idle31@example.com")).toBeUndefined();
+		} finally {
+			setSystemTime();
+		}
+	});
+
+	test("a use within a day of the last renewal writes nothing and sends no cookie", async () => {
+		h.mock.addUser({ username: "idle1h@example.com", groups: ["App Users"] });
+		const { jar } = await h.signIn("idle1h@example.com");
+		const before = await span("idle1h@example.com");
+		const start = Date.now();
+		try {
+			setSystemTime(new Date(start + 23 * 3600 * 1000));
+			const res = await h.get("/api/me", jar);
+			expect(res.status).toBe(200);
+			expect(sessionCookies(res)).toEqual([]);
+			expect(await span("idle1h@example.com")).toEqual(before);
+		} finally {
+			setSystemTime();
+		}
 	});
 });
 
