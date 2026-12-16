@@ -1,5 +1,18 @@
 # @viktorbarzin/auth
 
+## 1.3.0
+
+### Minor Changes
+
+- Automatic approval. With `approval: "auto"` in request mode, the sign-in that
+  files a person's access request approves it at once: the approver token adds
+  them to the users group, the member check is saved and the request reads
+  approved by `auto`, so a new account, or an existing account outside the
+  app's groups, is a member at the end of its first sign-in. A request an admin
+  already decided is left alone, so someone removed from the group is not let
+  back in. When Authentik refuses the change, the request stays pending for an
+  admin and the sign-in completes. Unset, or `"admin"`, nothing changes.
+
 ## 1.2.0
 
 ### Minor Changes

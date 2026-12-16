@@ -407,9 +407,81 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 	}
 
 	/**
+	 * Approves a pending access request: the approver token adds the person
+	 * to the users group, the member check is saved, and the request is
+	 * marked approved by `decidedBy`. Throws a 409 ApiError when the
+	 * Authentik account is gone, and AuthentikUnavailable when Authentik
+	 * refuses the change.
+	 */
+	async function grantRequest(
+		db: AuthDb,
+		request: { sub: string; username: string },
+		decidedBy: string,
+	): Promise<void> {
+		const cfg = current();
+		const client = authentik();
+		const user = await client.findUser(request.sub, request.username);
+		if (!user || !user.isActive)
+			throw new ApiError(
+				409,
+				"conflict",
+				"that Authentik account no longer exists",
+			);
+		await client.addToUsersGroup(user.pk);
+		await saveMemberCheck(
+			db,
+			request.sub,
+			request.username,
+			{ member: true, admin: user.groups.includes(cfg.groups.admins) },
+			"api",
+		);
+		await db
+			.update(accessRequests)
+			.set({ status: "approved", decidedBy, decidedAt: new Date() })
+			.where(
+				and(
+					eq(accessRequests.sub, request.sub),
+					eq(accessRequests.status, "pending"),
+				),
+			);
+		logger("access").info("access request approved", {
+			sub: request.sub,
+			user: request.username,
+			by: decidedBy,
+		});
+	}
+
+	/**
+	 * With approval "auto", approves the person's pending request at sign-in.
+	 * A failure leaves the request pending for an admin and is logged, so the
+	 * sign-in still completes. Returns whether the person is now a member.
+	 */
+	async function autoApprove(
+		db: AuthDb,
+		who: { sub: string; username: string },
+	): Promise<boolean> {
+		const request = await getAccessRequest(db, who.sub);
+		if (!request || request.status !== "pending") return false;
+		try {
+			await grantRequest(db, request, "auto");
+			return true;
+		} catch (err) {
+			logger("access").warning(
+				"automatic approval failed; the request stays pending",
+				{
+					sub: who.sub,
+					error: err instanceof Error ? err.message : String(err),
+				},
+			);
+			return false;
+		}
+	}
+
+	/**
 	 * Runs on every sign-in, after Better Auth verified the id_token (issuer,
 	 * audience, signature, nonce): records the membership answer the token
-	 * carries and, for a non-member in request mode, an access request.
+	 * carries and, for a non-member in request mode, an access request, which
+	 * approval "auto" approves at once.
 	 */
 	async function onVerifiedProfile(profile: GenericOAuthUserInfo) {
 		const cfg = current();
@@ -443,15 +515,14 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 			cfg.groups,
 		);
 		await enrich(db, sub, username);
-		const answer = await membership.current(db, sub, username);
-		if (!answer.member && cfg.signup === "request")
+		let member = (await membership.current(db, sub, username)).member;
+		if (!member && cfg.signup === "request") {
 			await fileAccessRequest(db, { sub, username, email, name });
-		metrics().signIns.inc({ outcome: answer.member ? "member" : "pending" });
-		logger("auth").info("signed in", {
-			sub,
-			user: username,
-			member: answer.member,
-		});
+			if (cfg.approval === "auto")
+				member = await autoApprove(db, { sub, username });
+		}
+		metrics().signIns.inc({ outcome: member ? "member" : "pending" });
+		logger("auth").info("signed in", { sub, user: username, member });
 		return {
 			name,
 			// Better Auth needs an email; it is never used to authorize (users are keyed on sub).
@@ -781,8 +852,7 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 		},
 		async approveRequest(admin, sub) {
 			await requireAdmin(admin);
-			const cfg = current();
-			const db = cfg.db();
+			const db = current().db();
 			const request = await getAccessRequest(db, sub);
 			if (!request || request.status !== "pending")
 				throw new ApiError(
@@ -791,22 +861,7 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 					"no pending request for that person",
 				);
 			try {
-				const client = authentik();
-				const user = await client.findUser(request.sub, request.username);
-				if (!user || !user.isActive)
-					throw new ApiError(
-						409,
-						"conflict",
-						"that Authentik account no longer exists",
-					);
-				await client.addToUsersGroup(user.pk);
-				await saveMemberCheck(
-					db,
-					request.sub,
-					request.username,
-					{ member: true, admin: user.groups.includes(cfg.groups.admins) },
-					"api",
-				);
+				await grantRequest(db, request, admin.username);
 			} catch (err) {
 				if (err instanceof AuthentikUnavailable) {
 					logger("access").warning(
@@ -821,24 +876,6 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 				}
 				throw err;
 			}
-			await db
-				.update(accessRequests)
-				.set({
-					status: "approved",
-					decidedBy: admin.username,
-					decidedAt: new Date(),
-				})
-				.where(
-					and(
-						eq(accessRequests.sub, sub),
-						eq(accessRequests.status, "pending"),
-					),
-				);
-			logger("access").info("access request approved", {
-				sub,
-				user: request.username,
-				by: admin.username,
-			});
 		},
 		currentMembership(sub, username, opts) {
 			return membership.current(current().db(), sub, username, opts);

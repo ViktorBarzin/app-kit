@@ -399,6 +399,61 @@ describe.skipIf(!adminUrl)("membership", () => {
 		}
 	});
 
+	test("approval auto: a non-member is a member at the end of their first sign-in", async () => {
+		h.override({ approval: "auto" });
+		try {
+			const user = h.mock.addUser({ username: "auto@example.com", groups: [] });
+			const { jar } = await h.signIn("auto@example.com");
+			expect((await h.get("/api/me", jar)).status).toBe(200);
+			expect(user.groups).toEqual(["App Users"]);
+			const rows =
+				await h.sql`select status, decided_by from access_requests where sub = ${user.uid}`;
+			expect(rows).toEqual([{ status: "approved", decided_by: "auto" }]);
+			expect(await h.registry.metrics()).toMatch(
+				/^app_sign_ins_total\{outcome="member"\} [1-9]/m,
+			);
+		} finally {
+			h.override({});
+		}
+	});
+
+	test("approval auto: a request an admin already decided is not approved again", async () => {
+		h.override({ approval: "auto" });
+		try {
+			const user = h.mock.addUser({
+				username: "removed@example.com",
+				groups: [],
+			});
+			await h.sql`insert into access_requests (sub, username, status, decided_by)
+				values (${user.uid}, ${user.username}, 'approved', 'boss@example.com')`;
+			const { jar } = await h.signIn("removed@example.com");
+			expect((await h.get("/api/me", jar)).status).toBe(403);
+			expect(user.groups).toEqual([]);
+		} finally {
+			h.override({});
+		}
+	});
+
+	test("approval auto: when the provider refuses the change, the request stays pending", async () => {
+		h.override({ approval: "auto" });
+		try {
+			const user = h.mock.addUser({
+				username: "outage-auto@example.com",
+				groups: [],
+			});
+			h.mock.apiFailure = 500;
+			const { jar } = await h.signIn("outage-auto@example.com");
+			h.mock.apiFailure = null;
+			expect((await h.get("/api/me", jar)).status).toBe(403);
+			const rows =
+				await h.sql`select status from access_requests where sub = ${user.uid}`;
+			expect(rows).toEqual([{ status: "pending" }]);
+		} finally {
+			h.mock.apiFailure = null;
+			h.override({});
+		}
+	});
+
 	test("removal at the provider takes effect at the next re-check", async () => {
 		const user = h.mock.addUser({
 			username: "leaver@example.com",

@@ -102,6 +102,15 @@ export interface AppAuthConfig<TExtra extends object = Record<never, never>> {
 	/** "request": a non-member gets an access_requests row. "open": the provider adds people to the group. */
 	signup: "request" | "open";
 	/**
+	 * Who approves an access request in request mode. "admin" (the default):
+	 * an admin, through `approveRequest`. "auto": the sign-in that files it
+	 * approves it at once with the approver token, so a person is a member at
+	 * the end of their first sign-in; it is recorded as decided by "auto". A
+	 * request an admin already decided is left alone, and a provider that
+	 * refuses the change leaves the request pending.
+	 */
+	approval?: "admin" | "auto";
+	/**
 	 * A stand-in user (member and admin) for callers with no session or token,
 	 * for local dev and tests. Ignored, with an ERROR log, whenever `oidc` is
 	 * set. The app passes it only in development and test.

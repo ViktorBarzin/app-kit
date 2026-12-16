@@ -37,6 +37,8 @@ export const appAuth = createAppAuth(() => ({
 	authentik: { apiUrl, readerToken, approverToken, usersGroupPk },
 	groups: { users: "My App Users", admins: "My App Admins", agents: "My App Agents" },
 	signup: "request",
+	// "auto": each access request is approved at the sign-in that files it.
+	approval: "admin",
 	// Honoured only while `oidc` is null; pass it only in development and test.
 	devUser: isDevOrTest ? (env.DEV_USER ?? null) : null,
 }));
