@@ -3,9 +3,11 @@
  * Better Auth's generic OAuth with PKCE and a verified id_token, sessions in
  * the app's database (Drizzle adapter), host-only `__Host-` cookies, exact
  * trustedOrigins, sessions capped at 7 days and never extended (or, with
- * `sessionIdleSeconds`, renewed on use and ended when idle), and no
- * `offline_access`. Plus bearer tokens for non-browser clients, the 15-minute
- * membership re-check, request + approve, and the CSRF origin check.
+ * `sessionIdleSeconds`, renewed on use and ended when idle). A confidential
+ * client sends its secret; a public client (no secret) relies on PKCE alone.
+ * Plus bearer tokens for non-browser clients, the 15-minute membership
+ * re-check from the person's own refresh token (`offline_access`), request +
+ * approve, invite mode, and the CSRF origin check.
  *
  * Sign-in goes through `<basePath>/start` and `<basePath>/finish`, not Better
  * Auth's own /sign-in/social over HTTP. Everything here takes a Request and
@@ -26,6 +28,7 @@ import {
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, getOAuthState } from "better-auth/api";
+import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import {
 	type GenericOAuthUserInfo,
 	genericOAuth,
@@ -43,16 +46,20 @@ import {
 } from "./config.js";
 import { isSameOriginRequest } from "./csrf.js";
 import {
+	claimedGroups,
 	createMembershipChecker,
 	fileAccessRequest,
 	getAccessRequest,
 	type Membership,
 	type MembershipOptions,
+	membershipFromGroups,
+	type RefreshTokens,
 	readMemberCheck,
 	recordClaimedGroups,
 	saveMemberCheck,
 } from "./membership.js";
 import { type AuthMetrics, authMetrics } from "./metrics.js";
+import { createTokenRefresher, type TokenRefresher } from "./refresh.js";
 import {
 	LOGIN_PARAM,
 	pathWithReturn,
@@ -196,8 +203,10 @@ function buildBetterAuth<TExtra extends object>(
 						discoveryUrl: oidc.discoveryUrl,
 						requireIdTokenVerification: true,
 						clientId: oidc.clientId,
-						clientSecret: oidc.clientSecret,
-						// No offline_access: web sign-in gets no refresh token.
+						// No secret: a public client, authenticated by PKCE alone.
+						...(oidc.clientSecret ? { clientSecret: oidc.clientSecret } : {}),
+						// offline_access (in the defaults): the refresh token the
+						// membership re-check uses, stored encrypted on the account.
 						scopes: cfg.scopes,
 						pkce: true,
 						disableProviderLogout: true,
@@ -364,8 +373,43 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 			logger: logger("authentik"),
 		});
 	};
+	let refresher: { key: string; refresher: TokenRefresher } | null = null;
+
+	/** The refresher and Better Auth's token cipher; null while sign-in is off. */
+	async function refreshTokens(): Promise<RefreshTokens | null> {
+		const cfg = current();
+		const auth = getAuth();
+		if (!auth || !cfg.oidc) return null;
+		const oidc = cfg.oidc;
+		const key = JSON.stringify([oidc, cfg.authentik.timeoutMs]);
+		if (refresher?.key !== key) {
+			const idTokens = createDiscoveredVerifier({
+				discoveryUrl: oidc.discoveryUrl,
+				audiences: [oidc.clientId],
+				logger: logger("membership"),
+			});
+			refresher = {
+				key,
+				refresher: createTokenRefresher({
+					discoveryUrl: oidc.discoveryUrl,
+					clientId: oidc.clientId,
+					clientSecret: oidc.clientSecret ?? null,
+					verifyIdToken: (token) => idTokens.verify(token),
+					timeoutMs: cfg.authentik.timeoutMs ?? DEFAULTS.authentikTimeoutMs,
+				}),
+			};
+		}
+		const { secretConfig } = await auth.$context;
+		return {
+			refresher: refresher.refresher,
+			providerId: cfg.providerId,
+			open: (sealed) => symmetricDecrypt({ key: secretConfig, data: sealed }),
+			seal: (token) => symmetricEncrypt({ key: secretConfig, data: token }),
+		};
+	}
+
 	const membership = createMembershipChecker({
-		authentik,
+		tokens: refreshTokens,
 		groups: () => config().groups,
 		defaultMaxAgeMs: () => current().membershipMaxAgeMs,
 		metrics,
@@ -599,22 +643,14 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 	): Promise<(AuthUser & TExtra) | null> {
 		const cfg = current();
 		if (token.preferredUsername === cfg.guestUsername) return null;
-		const db = cfg.db();
-		if (!(await readMemberCheck(db, token.sub)))
-			await recordClaimedGroups(
-				db,
-				token.sub,
-				token.preferredUsername,
-				token.groups,
-				"token",
-				cfg.groups,
-			);
-		const answer = await membership.current(
-			db,
-			token.sub,
-			token.preferredUsername,
+		// The token's own `groups` decide until it expires (15 minutes at
+		// Authentik): a token naming none of the app's groups, or carrying no
+		// `groups` claim, is not a member's.
+		const answer = membershipFromGroups(
+			claimedGroups(token.groups),
+			cfg.groups,
 		);
-		const extra = await enrich(db, token.sub, token.preferredUsername);
+		const extra = await enrich(cfg.db(), token.sub, token.preferredUsername);
 		return {
 			...extra,
 			sub: token.sub,
@@ -658,7 +694,11 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 		const username =
 			(await readMemberCheck(db, sub))?.username ?? found.user.name;
 		if (username === cfg.guestUsername) return null;
-		const answer = await membership.current(db, sub, username);
+		const answer = await membership.check(db, sub, username);
+		// Stale, with no refresh token to re-check it: sign in again, which
+		// stores one (a session from before offline_access, or one whose
+		// refresh token the provider refused).
+		if (!answer) return null;
 		const extra = await enrich(db, sub, username);
 		return { ...extra, sub, username, via: "session", ...answer };
 	}
@@ -709,6 +749,12 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 	async function requireAdmin(user: AuthUser): Promise<void> {
 		if (user.via === "dev") return;
 		if (!user.sub) throw new ApiError(403, "forbidden", "admins only");
+		// A bearer token's groups stand until it expires; there is no refresh
+		// token behind it to ask again with.
+		if (user.via === "token") {
+			if (!user.admin) throw new ApiError(403, "forbidden", "admins only");
+			return;
+		}
 		const cfg = current();
 		// A fresh answer for an admin action; when the provider cannot say, the
 		// last answer stands, as for every other check.
@@ -804,6 +850,7 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 		},
 		async accessStatus(request, opts = {}) {
 			let user = await resolveUser(request);
+			const cfg = current();
 			if (!user)
 				return {
 					signedIn: false,
@@ -811,10 +858,10 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 					member: false,
 					admin: false,
 					requestedAt: null,
+					signup: cfg.signup,
 				};
-			const cfg = current();
 			const db = cfg.db();
-			if (opts.recheck && user.sub) {
+			if (opts.recheck && user.sub && user.via === "session") {
 				const answer = await membership.current(db, user.sub, user.username, {
 					maxAgeMs: 0,
 				});
@@ -831,6 +878,7 @@ export function createAppAuth<TExtra extends object = Record<never, never>>(
 					pending?.status === "pending"
 						? pending.requestedAt.toISOString()
 						: null,
+				signup: cfg.signup,
 			};
 		},
 		requireAdmin,

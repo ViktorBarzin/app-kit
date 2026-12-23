@@ -4,24 +4,26 @@ App-side sign-in against Authentik, built on Better Auth 1.7:
 
 - generic OAuth with PKCE and a verified id_token, sessions in the app's own
   database (Drizzle adapter), host-only `__Host-` cookies, exact trusted
-  origins, a 7-day absolute session cap (or opt-in idle sessions), no
-  `offline_access`, and a single
+  origins, a 7-day absolute session cap (or opt-in idle sessions),
+  `offline_access` for the re-check below, and a single
   `prompt=login` retry when the provider answers with its anonymous guest;
+- a confidential client (`clientSecret`) or a public one (no secret, PKCE
+  only);
 - caller resolution: a bearer JWT, else the session cookie, else a dev user;
-- a membership re-check against the Authentik API every 15 minutes, which
-  fails closed when the app cannot ask and keeps the last answer when the
-  provider is unreachable;
-- request and approve sign-up, the explicit CSRF origin check, and identity
-  metrics;
-- a cloud mode (`createCloudAuth`) for an app behind a platform edge that
-  signs people in itself and forwards who they are as headers.
+- a membership re-check every 15 minutes from the person's own refreshed
+  tokens (below), which fails closed when the app is misconfigured and keeps
+  the last answer when the provider is unreachable;
+- request, open and invite sign-up, approval, the explicit CSRF origin check,
+  and identity metrics;
+- a cloud mode (`createCloudAuth`, deprecated) for an app behind a platform
+  edge that signs people in itself and forwards who they are as headers.
 
 <!-- typecheck-preamble
 import type { AuthDb } from "@viktorbarzin/auth";
 declare const pool: { getDb(): AuthDb };
 declare const env: Record<string, string | undefined>;
 declare const discoveryUrl: string, clientId: string, clientSecret: string;
-declare const apiUrl: string | null, readerToken: string | null, approverToken: string | null, usersGroupPk: string | null;
+declare const apiUrl: string | null, approverToken: string | null, usersGroupPk: string | null;
 declare const isDevOrTest: boolean;
 -->
 ```ts
@@ -33,9 +35,12 @@ export const appAuth = createAppAuth(() => ({
 	db: () => pool.getDb(),
 	publicOrigins: ["https://myapp.example"],
 	betterAuthSecret: env.BETTER_AUTH_SECRET ?? null,
+	// Leave clientSecret out for a public client (PKCE only).
 	oidc: { discoveryUrl, clientId, clientSecret },
-	authentik: { apiUrl, readerToken, approverToken, usersGroupPk },
-	groups: { users: "My App Users", admins: "My App Admins", agents: "My App Agents" },
+	authentik: { apiUrl, approverToken, usersGroupPk },
+	// `members`: more groups whose people are members, such as a household.
+	groups: { users: "My App Users", admins: "My App Admins", agents: "My App Agents", members: ["Family"] },
+	// "request" files an access request; "open" admits anyone; "invite" files nothing.
 	signup: "request",
 	// "auto": each access request is approved at the sign-in that files it.
 	approval: "admin",
@@ -63,6 +68,41 @@ prefix, timing and metric prefix is a config input (see `AppAuthConfig`).
 | metrics (prefix `p`, default `auth`) | `p_membership_checks_total{outcome}`, `p_api_token_verifications_total{outcome}`, `p_csrf_rejections_total`, `p_sign_ins_total{outcome}`, `p_cloud_edge_refusals_total` |
 | `@viktorbarzin/auth/schema` | `auth_user`, `auth_session`, `auth_account`, `auth_verification`, `member_checks`, `access_requests` for the app's Drizzle schema |
 | `@viktorbarzin/auth/testing` | `startMockAuthentik` (OIDC provider plus the API calls), `startBuiltServer` (which counts a `/healthz` answer only while its own child listens on the port; on Linux, where it reads `/proc`), `listensOn`, `CookieJar`, `follow` |
+
+## Membership
+
+A person is a member when the `groups` claim of their id_token names the
+users group, the admins group, the agents group or one of `groups.members`.
+
+- At sign-in the id_token decides, and the answer is saved.
+- After `membershipMaxAgeMs` (15 minutes), the next request refreshes
+  the person's own tokens at the provider's token endpoint (grant
+  `refresh_token`, no `scope` parameter, so the original scope with
+  `offline_access` stands) and compares the groups of the new, verified
+  id_token. A successful refresh alone proves nothing; the groups decide.
+- A refused refresh (`invalid_grant`: the account is inactive, the token was
+  revoked or expired) means not a member: the stored refresh token is
+  dropped and the request answers 403 `access_pending`.
+- The provider not answering keeps the last answer. A refusal that means
+  the app is misconfigured (`invalid_client`, `invalid_scope`, no OIDC
+  config) fails closed and logs at ERROR.
+- A session with no stored refresh token signs in again (401).
+- `requireAdmin` asks again when the answer is older than
+  `adminRecheckMaxAgeMs` (1 minute).
+- Authentik rotates refresh tokens, so the refresh runs under a row lock on
+  the account: two pods never both spend the same token. The new tokens are
+  stored encrypted, as Better Auth stores them.
+
+The provider must grant `offline_access` and the `refresh_token` grant to the
+client; without them every session signs in again after 15 minutes.
+
+A bearer JWT carries its own `groups` claim, which decides on every request:
+no claim, or one that names none of the app's groups, is 403, whatever an
+earlier sign-in saved. An admin is a token whose claim names the admins
+group. The token's audience must be the app's own client.
+
+The approver token (`authentik.approverToken`) adds approved requesters to
+the users group. It reads only the people who asked.
 
 ## Idle sessions
 
@@ -112,7 +152,11 @@ session was resolved from (Start's `getRequest()` in a server function is the
 middleware's `request`). A cookie the response already sets wins. In cloud
 mode it returns the response unchanged.
 
-## Cloud mode
+## Cloud mode (deprecated)
+
+New apps on Cloud sign people in themselves with `createAppAuth`, on a
+client Cloud makes for each App. `createCloudAuth` stays for older Apps that
+still run behind Cloud's edge sign-in, and will go in a later major version.
 
 `createCloudAuth` returns the same `AppAuth` interface for an app that runs
 behind a platform edge with its own oauth2-proxy. The edge forwards

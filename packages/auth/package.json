@@ -1,7 +1,7 @@
 {
 	"name": "@viktorbarzin/auth",
-	"version": "1.3.0",
-	"description": "App-side OIDC sign-in with Better Auth against Authentik: sessions, bearer tokens, membership re-checks, request and approve, CSRF origin checks; and a cloud mode that trusts a platform edge's identity headers.",
+	"version": "1.4.0",
+	"description": "App-side OIDC sign-in with Better Auth against Authentik: sessions, bearer tokens, membership re-checks, request, open and invite sign-up, CSRF origin checks; and a deprecated cloud mode that trusts a platform edge's identity headers.",
 	"license": "MIT",
 	"type": "module",
 	"main": "./dist/index.js",

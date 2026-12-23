@@ -1,15 +1,12 @@
 /**
  * The only module that reads process.env. It maps the platform's env
- * contract onto the package configs: the Terraform app module's
- * (infra modules/kubernetes/tanstack_app), or Cloud's when CLOUD_EDGE_SECRET
- * is set (cloud mode). Secrets may be given inline or as a `<NAME>_FILE` path.
+ * contract onto the package configs. The sign-in contract is the same on
+ * Cloud and on the Terraform app module (infra modules/kubernetes/tanstack_app):
+ * OIDC_*, AUTH_*_GROUP, AUTH_MEMBER_GROUPS, SIGNUP_MODE and the approver
+ * token. Secrets may be given inline or as a `<NAME>_FILE` path.
  */
 import { readFileSync } from "node:fs";
-import type {
-	AppAuthConfig,
-	AuthDb,
-	CloudAuthConfig,
-} from "@viktorbarzin/auth";
+import type { AppAuthConfig, AuthDb, SignupMode } from "@viktorbarzin/auth";
 import { parseMetricsPort } from "@viktorbarzin/metrics";
 import {
 	type ConnectionBudget,
@@ -62,11 +59,38 @@ export function isDevOrTest(): boolean {
 	return isDevelopment() || runtimeEnv.NODE_ENV === "test";
 }
 
-/** SIGNUP_MODE from the Terraform module (signup_mode); "request" when unset. */
-function signupMode(): "request" | "open" {
+/**
+ * SIGNUP_MODE: the Terraform module's signup_mode, or Cloud's signUp
+ * (`invite` for a new App); "request" when unset.
+ */
+export function signupMode(): SignupMode {
 	const mode = env("SIGNUP_MODE") ?? "request";
-	if (mode === "request" || mode === "open") return mode;
-	throw new Error(`SIGNUP_MODE must be "request" or "open" (got "${mode}")`);
+	if (mode === "request" || mode === "open" || mode === "invite") return mode;
+	throw new Error(
+		`SIGNUP_MODE must be "request", "open" or "invite" (got "${mode}")`,
+	);
+}
+
+/**
+ * AUTH_MEMBER_GROUPS: a JSON array of more group names whose people are
+ * members (never admins). Cloud sets the groups an App admits that are in
+ * effect; unset is none.
+ */
+function memberGroups(): string[] {
+	const raw = env("AUTH_MEMBER_GROUPS");
+	if (raw === null) return [];
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		throw new Error("AUTH_MEMBER_GROUPS must be a JSON array of group names");
+	}
+	if (
+		!Array.isArray(parsed) ||
+		!parsed.every((name) => typeof name === "string" && name.trim() !== "")
+	)
+		throw new Error("AUTH_MEMBER_GROUPS must be a JSON array of group names");
+	return parsed.map((name: string) => name.trim());
 }
 
 export function databaseConfigured(): boolean {
@@ -148,45 +172,6 @@ export function bucketSettings(name?: string): BucketSettings | null {
 	};
 }
 
-export interface CloudSettings {
-	/** CLOUD_EDGE_SECRET: the edge sends it on every request it forwards. */
-	edgeSecret: string;
-	/** CLOUD_OWNER_EMAIL: the Project owner, this app's admin. */
-	ownerEmail: string;
-	/** CLOUD_PUBLIC_URL: `https://<host>`; the CSRF origin. */
-	publicUrl: string;
-}
-
-/** Cloud's env contract, or null outside Cloud (CLOUD_EDGE_SECRET unset). */
-export function cloudSettings(): CloudSettings | null {
-	const edgeSecret = secret("CLOUD_EDGE_SECRET");
-	if (edgeSecret === null) return null;
-	const ownerEmail = env("CLOUD_OWNER_EMAIL");
-	if (ownerEmail === null)
-		throw new Error("CLOUD_OWNER_EMAIL must be set with CLOUD_EDGE_SECRET");
-	const publicUrl = env("CLOUD_PUBLIC_URL");
-	if (publicUrl === null)
-		throw new Error("CLOUD_PUBLIC_URL must be set with CLOUD_EDGE_SECRET");
-	return { edgeSecret, ownerEmail, publicUrl };
-}
-
-/** True when the app runs on Cloud, behind its edge. */
-export function isCloud(): boolean {
-	return secret("CLOUD_EDGE_SECRET") !== null;
-}
-
-/** The identity config in cloud mode. Throws outside Cloud. */
-export function cloudAuthConfig(): CloudAuthConfig {
-	const cloud = cloudSettings();
-	if (cloud === null) throw new Error("CLOUD_EDGE_SECRET is not set");
-	return {
-		appSlug: app.slug,
-		edgeSecret: cloud.edgeSecret,
-		ownerEmail: cloud.ownerEmail,
-		publicUrl: cloud.publicUrl,
-	};
-}
-
 export function metricsPort(): number | null {
 	return parseMetricsPort(runtimeEnv.METRICS_PORT);
 }
@@ -257,12 +242,18 @@ export function serverErrorDsn(): string | null {
 	return secret("SENTRY_DSN");
 }
 
-/** The identity config. `db` is passed in so this module stays free of the pool. */
+/**
+ * The identity config. `db` is passed in so this module stays free of the
+ * pool. Sign-in is on with OIDC_DISCOVERY_URL and OIDC_CLIENT_ID; with
+ * OIDC_CLIENT_SECRET the client is confidential (the Terraform module),
+ * without it public, proven by PKCE alone (Cloud).
+ */
 export function authConfig(db: () => AuthDb): AppAuthConfig {
 	const discoveryUrl = env("OIDC_DISCOVERY_URL");
 	const clientId = env("OIDC_CLIENT_ID");
 	const clientSecret = secret("OIDC_CLIENT_SECRET");
 	const audiences = list("API_TOKEN_AUDIENCES");
+	const members = memberGroups();
 	return {
 		appName: app.displayName,
 		appSlug: app.slug,
@@ -270,13 +261,12 @@ export function authConfig(db: () => AuthDb): AppAuthConfig {
 		publicOrigins: list("PUBLIC_ORIGINS"),
 		betterAuthSecret: secret("BETTER_AUTH_SECRET"),
 		oidc:
-			discoveryUrl && clientId && clientSecret
-				? { discoveryUrl, clientId, clientSecret }
+			discoveryUrl && clientId
+				? { discoveryUrl, clientId, ...(clientSecret ? { clientSecret } : {}) }
 				: null,
 		...(audiences.length > 0 ? { apiTokenAudiences: audiences } : {}),
 		authentik: {
 			apiUrl: env("AUTHENTIK_API_URL"),
-			readerToken: secret("AUTHENTIK_READER_TOKEN"),
 			approverToken: secret("AUTHENTIK_APPROVER_TOKEN"),
 			usersGroupPk: env("AUTHENTIK_USERS_GROUP_ID"),
 		},
@@ -284,6 +274,7 @@ export function authConfig(db: () => AuthDb): AppAuthConfig {
 			users: env("AUTH_USERS_GROUP") ?? app.usersGroup,
 			admins: env("AUTH_ADMINS_GROUP") ?? app.adminsGroup,
 			agents: env("AUTH_AGENTS_GROUP") ?? app.agentsGroup,
+			...(members.length > 0 ? { members } : {}),
 		},
 		signup: signupMode(),
 		// DEV_USER is a dev and test fallback, honoured only when NODE_ENV is

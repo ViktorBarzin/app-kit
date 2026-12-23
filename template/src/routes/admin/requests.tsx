@@ -10,15 +10,15 @@ import {
 
 /**
  * Pending access requests, for admins. The admin check runs inside the
- * server functions; this page only shows what they return. On Cloud there
- * are no requests (the owner manages access in Cloud): it goes to /admin.
+ * server functions; this page only shows what they return. Only request
+ * mode has requests; in invite and open mode it goes to /admin.
  */
 export const Route = createFileRoute("/admin/requests")({
 	loader: async () => {
 		const status = await getAccessStatus({
 			data: { returnTo: "/admin/requests" },
 		});
-		if (status.cloud) throw redirect({ to: "/admin" });
+		if (status.signup !== "request") throw redirect({ to: "/admin" });
 		return listAccessRequests();
 	},
 	component: RequestsPage,

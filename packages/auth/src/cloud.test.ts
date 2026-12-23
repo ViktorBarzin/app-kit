@@ -316,6 +316,7 @@ describe("accessStatus", () => {
 			member: false,
 			admin: false,
 			requestedAt: null,
+			signup: "invite",
 		});
 	});
 
@@ -328,6 +329,7 @@ describe("accessStatus", () => {
 			member: true,
 			admin: true,
 			requestedAt: null,
+			signup: "invite",
 		});
 	});
 });

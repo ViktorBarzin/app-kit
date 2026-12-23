@@ -4,9 +4,9 @@ import { app } from "#/app.config";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 
 /**
- * The admin home: admins only (on Cloud, the Project owner). The admin check
- * runs inside getAdminOverview; a non-admin sees its "admins only" error.
- * Put the app's admin-only tools here.
+ * The admin home: admins only (the app's admins group; on Cloud the owner is
+ * in it). The admin check runs inside getAdminOverview; a non-admin sees its
+ * "admins only" error. Put the app's admin-only tools here.
  */
 export const Route = createFileRoute("/admin/")({
 	loader: async () => {
@@ -37,9 +37,10 @@ function AdminPage() {
 			<p className="text-muted-foreground">
 				Signed in to {app.displayName} as {overview.username}.
 			</p>
-			{status.cloud ? (
-				<p data-testid="cloud-access">
-					Who may use this app is set in Cloud, with the app's access setting.
+			{status.signup !== "request" ? (
+				<p data-testid="invite-access">
+					People get in when they are invited: on Cloud with{" "}
+					<code>cloud invite</code> or the App's Members tab.
 				</p>
 			) : (
 				<a className="underline" href="/admin/requests">

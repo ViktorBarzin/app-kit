@@ -6,8 +6,15 @@
  * The provider behaves like Authentik where the app depends on it:
  * - `sub` is the user's `uid` (sub_mode hashed_user_id), id_tokens and access
  *   tokens are RS256 JWTs with `aud` = client_id;
- * - authorization codes require PKCE S256 and the client secret;
- * - a refresh token is issued only when `offline_access` was requested;
+ * - authorization codes require PKCE S256, and the client secret unless the
+ *   client is public (`publicClient`);
+ * - a refresh token is issued only when `offline_access` was requested; the
+ *   refresh grant runs no binding, answers an id_token with the user's groups
+ *   as they are now, rotates the refresh token, and answers `invalid_grant`
+ *   for an unknown, rotated or revoked token or an inactive user, and
+ *   `invalid_scope` for a scope without `offline_access`;
+ * - the API answers only the approver token, which may look up users and
+ *   groups and add users to the users group;
  * - the browser's provider session may be the anonymous `guest`, which is
  *   what a silent authorize returns until `prompt=login` makes the user log in.
  *
@@ -41,6 +48,22 @@ export interface AuthorizeRecord {
 	user: string;
 }
 
+export interface TokenRequestRecord {
+	grantType: string;
+	/** The `scope` parameter as sent; "" when absent. */
+	scope: string;
+	/** Whether the request carried a client secret (body or Basic). */
+	clientSecret: boolean;
+}
+
+interface IssuedRefresh {
+	user: MockUser;
+	scope: string;
+	clientId: string;
+	/** Rotated (used once) or revoked: refused from then on. */
+	used: boolean;
+}
+
 interface IssuedCode {
 	clientId: string;
 	redirectUri: string;
@@ -56,8 +79,10 @@ export interface MockAuthentik {
 	discoveryUrl: string;
 	apiUrl: string;
 	clientId: string;
+	/** The confidential client's secret; a public client's token requests need none. */
 	clientSecret: string;
-	readerToken: string;
+	/** A public client: the token endpoint takes the client_id and PKCE alone. */
+	publicClient: boolean;
 	approverToken: string;
 	usersGroupPk: string;
 	/** The users group's name: the group lookup answers it and add_user adds it. */
@@ -68,11 +93,15 @@ export interface MockAuthentik {
 	/** Who logs in when the provider shows its login form (no session, or prompt=login). */
 	loginAs: string | null;
 	authorizations: AuthorizeRecord[];
-	tokenRequests: Array<{ grantType: string; scope: string }>;
+	tokenRequests: TokenRequestRecord[];
 	apiCalls: Array<{ method: string; path: string; token: string | null }>;
 	/** Fail every /api/v3 call with this status (simulate an outage). */
 	apiFailure: number | null;
+	/** Fail every token endpoint request with this status (simulate an outage). */
+	tokenFailure: number | null;
 	addUser(user: Partial<MockUser> & { username: string }): MockUser;
+	/** Revoke every refresh token issued to this user (an admin's "log out everywhere"). */
+	revokeRefreshTokens(username: string): void;
 	/** Sign an access token for bearer tests. */
 	mintAccessToken(
 		claims: JWTPayload,
@@ -88,6 +117,8 @@ function b64url(buffer: Buffer): string {
 export interface MockAuthentikOptions {
 	clientId: string;
 	clientSecret?: string;
+	/** A public client (Cloud's per-App clients): no secret at the token endpoint. */
+	publicClient?: boolean;
 	/** The application slug in the issuer path. Defaults to clientId. */
 	slug?: string;
 	/** Defaults to "App Users". */
@@ -109,6 +140,7 @@ export async function startMockAuthentik(
 	};
 	const codes = new Map<string, IssuedCode>();
 	const accessTokens = new Map<string, MockUser>();
+	const refreshTokens = new Map<string, IssuedRefresh>();
 	let pkSeq = 100;
 
 	const server = Bun.serve({
@@ -127,7 +159,7 @@ export async function startMockAuthentik(
 		apiUrl: origin,
 		clientId: options.clientId,
 		clientSecret: options.clientSecret ?? `${options.clientId}-secret`,
-		readerToken: "reader-token",
+		publicClient: options.publicClient ?? false,
 		approverToken: "approver-token",
 		usersGroupPk: "0b6c8f0e-4c1e-4a43-9d39-6f0c1d2a7e11",
 		usersGroup: options.usersGroup ?? "App Users",
@@ -138,6 +170,7 @@ export async function startMockAuthentik(
 		tokenRequests: [],
 		apiCalls: [],
 		apiFailure: null,
+		tokenFailure: null,
 		addUser(partial) {
 			pkSeq += 1;
 			const user: MockUser = {
@@ -153,6 +186,10 @@ export async function startMockAuthentik(
 			};
 			mock.users.set(user.username, user);
 			return user;
+		},
+		revokeRefreshTokens(username) {
+			for (const issued of refreshTokens.values())
+				if (issued.user.username === username) issued.used = true;
 		},
 		async mintAccessToken(claims, opts = {}) {
 			const alg = opts.alg ?? "RS256";
@@ -281,10 +318,17 @@ export async function startMockAuthentik(
 		mock.tokenRequests.push({
 			grantType: form.get("grant_type") ?? "",
 			scope: form.get("scope") ?? "",
+			clientSecret: Boolean(clientSecret),
 		});
-		if (clientId !== mock.clientId || clientSecret !== mock.clientSecret) {
+		if (mock.tokenFailure !== null)
+			return new Response("down", { status: mock.tokenFailure });
+		if (
+			clientId !== mock.clientId ||
+			(!mock.publicClient && clientSecret !== mock.clientSecret)
+		) {
 			return Response.json({ error: "invalid_client" }, { status: 401 });
 		}
+		if (form.get("grant_type") === "refresh_token") return refresh(form);
 		if (form.get("grant_type") !== "authorization_code") {
 			return Response.json(
 				{ error: "unsupported_grant_type" },
@@ -304,10 +348,19 @@ export async function startMockAuthentik(
 				{ status: 400 },
 			);
 		}
-		const claims = claimsFor(issued.user);
+		return issueTokens(issued.user, issued.scope, issued.nonce);
+	}
+
+	/** An id_token, an access token and, with offline_access, a refresh token. */
+	async function issueTokens(
+		user: MockUser,
+		scope: string,
+		nonce: string | null,
+	): Promise<Response> {
+		const claims = claimsFor(user);
 		const idToken = await new SignJWT({
 			...claims,
-			...(issued.nonce ? { nonce: issued.nonce } : {}),
+			...(nonce ? { nonce } : {}),
 		})
 			.setProtectedHeader({ alg: "RS256", kid: jwk.kid })
 			.setIssuer(issuer)
@@ -316,18 +369,42 @@ export async function startMockAuthentik(
 			.setExpirationTime("15m")
 			.sign(privateKey);
 		const accessToken = await mock.mintAccessToken(claims);
-		accessTokens.set(accessToken, issued.user);
-		const scopes = issued.scope.split(" ");
+		accessTokens.set(accessToken, user);
+		let refreshToken: string | null = null;
+		if (scope.split(" ").includes("offline_access")) {
+			refreshToken = randomUUID();
+			refreshTokens.set(refreshToken, {
+				user,
+				scope,
+				clientId: mock.clientId,
+				used: false,
+			});
+		}
 		return Response.json({
 			access_token: accessToken,
 			token_type: "Bearer",
 			expires_in: 900,
 			id_token: idToken,
-			scope: issued.scope,
-			...(scopes.includes("offline_access")
-				? { refresh_token: randomUUID() }
-				: {}),
+			scope,
+			...(refreshToken ? { refresh_token: refreshToken } : {}),
 		});
+	}
+
+	/** Authentik's refresh grant: no binding runs; the groups are read now. */
+	function refresh(form: URLSearchParams): Promise<Response> | Response {
+		const issued = refreshTokens.get(form.get("refresh_token") ?? "");
+		if (!issued || issued.used || !issued.user.isActive)
+			return Response.json({ error: "invalid_grant" }, { status: 400 });
+		const asked = form.get("scope");
+		const scope = asked ?? issued.scope;
+		const granted = issued.scope.split(" ");
+		if (
+			!scope.split(" ").includes("offline_access") ||
+			scope.split(" ").some((item) => !granted.includes(item))
+		)
+			return Response.json({ error: "invalid_scope" }, { status: 400 });
+		issued.used = true;
+		return issueTokens(issued.user, issued.scope, null);
 	}
 
 	async function api(request: Request, url: URL): Promise<Response> {
@@ -337,10 +414,9 @@ export async function startMockAuthentik(
 		mock.apiCalls.push({ method: request.method, path, token });
 		if (mock.apiFailure !== null)
 			return new Response("down", { status: mock.apiFailure });
-		const reader = token === mock.readerToken;
 		const approver = token === mock.approverToken;
 		if (path === "/core/users/" && request.method === "GET") {
-			if (!reader) return new Response("forbidden", { status: 403 });
+			if (!approver) return new Response("forbidden", { status: 403 });
 			const username = url.searchParams.get("username");
 			const results = [...mock.users.values()]
 				.filter((user) => username === null || user.username === username)
@@ -356,7 +432,7 @@ export async function startMockAuthentik(
 			return Response.json({ pagination: { count: results.length }, results });
 		}
 		if (path === "/core/groups/" && request.method === "GET") {
-			if (!reader) return new Response("forbidden", { status: 403 });
+			if (!approver) return new Response("forbidden", { status: 403 });
 			const name = url.searchParams.get("name");
 			const results =
 				name === mock.usersGroup

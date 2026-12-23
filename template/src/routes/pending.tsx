@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { app } from "#/app.config";
@@ -6,15 +6,13 @@ import { Button } from "#/components/ui/button";
 import { getAccessStatus, recheckAccess } from "#/server/access.functions";
 
 /**
- * Waiting for approval. On Cloud there is nothing to wait for (the edge
- * decides who gets in), so the page sends people home.
+ * A signed-in person who is not a member yet. In request mode their sign-in
+ * filed an access request, which waits for an admin; in invite mode (a new
+ * Cloud App's default) there is nothing to request: they ask the owner to
+ * invite them. "Check again" asks Authentik once an admin acted.
  */
 export const Route = createFileRoute("/pending")({
-	loader: async () => {
-		const status = await getAccessStatus({ data: { returnTo: "/pending" } });
-		if (status.cloud) throw redirect({ to: "/" });
-		return status;
-	},
+	loader: () => getAccessStatus({ data: { returnTo: "/pending" } }),
 	component: PendingPage,
 });
 
@@ -52,6 +50,23 @@ function PendingPage() {
 					<Button asChild className="self-start">
 						<a href="/">Open {app.displayName}</a>
 					</Button>
+				</>
+			) : status.signup !== "request" ? (
+				<>
+					<p data-testid="access-invite-only">
+						You are signed in as <strong>{status.username}</strong>, who is not
+						a member of {app.displayName}. Ask the owner to invite you.
+					</p>
+					{stillWaiting ? (
+						<output className="text-sm text-muted-foreground">
+							Not a member yet.
+						</output>
+					) : null}
+					<div className="flex gap-3">
+						<Button onClick={checkAgain} disabled={checking}>
+							{checking ? "Checking..." : "Check again"}
+						</Button>
+					</div>
 				</>
 			) : (
 				<>

@@ -1,5 +1,35 @@
 # @viktorbarzin/auth
 
+## 1.4.0
+
+### Minor Changes
+
+- Membership re-checks use the person's own tokens. Every 15 minutes the next
+  request refreshes the session's tokens at the provider (grant
+  `refresh_token`, no `scope` parameter) and compares the `groups` of the new,
+  verified id_token. A refused refresh (`invalid_grant`) means not a member and
+  drops the stored refresh token; the provider not answering keeps the last
+  answer; `invalid_client` or `invalid_scope` fails closed. The refresh runs
+  under a row lock on the account, since Authentik rotates refresh tokens. The
+  default scopes add `offline_access`, so the provider must grant it and the
+  `refresh_token` grant; without them a session signs in again after 15
+  minutes. A session with no stored refresh token signs in again.
+- Bearer tokens are judged by their own `groups` claim on every request: no
+  claim, or one naming none of the app's groups, is 403 whatever an earlier
+  sign-in saved. `requireAdmin` trusts the claim for a token.
+- `groups.members`: more groups whose people are members.
+- `signup: "invite"`: a stranger is refused and files no access request.
+  `accessStatus` carries `signup`.
+- `oidc.clientSecret` is optional: without it the client is public and signs
+  in with PKCE alone.
+- `authentik.readerToken` is gone; the approver token reads the people who
+  asked. An app that still passes it gets a type error; drop the field.
+- `createCloudAuth` is deprecated. New apps on Cloud use `createAppAuth` on
+  the client Cloud makes for each App.
+- `startMockAuthentik` answers the `refresh_token` grant with rotation, can
+  run as a public client (`publicClient`), and offers `revokeRefreshTokens`
+  and `tokenFailure`. Its API takes only the approver token.
+
 ## 1.3.0
 
 ### Minor Changes
