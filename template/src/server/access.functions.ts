@@ -11,12 +11,19 @@ import { ApiError } from "@viktorbarzin/runtime";
 import { z } from "zod";
 
 import { appAuth } from "./auth.server";
-import { isCloud, realtimeEnabled } from "./env.server";
+import { behindCloudEdge, realtimeEnabled, signupMode } from "./env.server";
 
-/** What a page needs to know about the caller and the app's mode. */
+/**
+ * What a page needs to know about the caller and the app's mode. `signup`
+ * says what a non-member can do: "request" files an access request at
+ * sign-in; "invite" and "open" have none, and the person asks the owner.
+ */
 export interface PageAccess extends AccessStatus {
-	/** On Cloud: the edge signs people in, and there are no access requests. */
-	cloud: boolean;
+	/**
+	 * Cloud's edge signs people in (`signIn: edge`): the App's access setting
+	 * decides who gets in, and there are no access requests.
+	 */
+	edge: boolean;
 	/** Live updates over SSE; off when the connection budget is too small, and the UI refetches instead. */
 	realtime: boolean;
 	/** Sign in, then come back to the page that asked. */
@@ -31,14 +38,17 @@ export const getAccessStatus = createServerFn({ method: "GET" })
 	.handler(
 		async ({ data }): Promise<PageAccess> => ({
 			...(await appAuth.accessStatus(getRequest())),
-			cloud: isCloud(),
+			edge: behindCloudEdge(),
 			realtime: realtimeEnabled(),
 			signInUrl: appAuth.signInUrl(data.returnTo),
 			signOutUrl: appAuth.signOutUrl(data.returnTo),
 		}),
 	);
 
-/** Ask Authentik again now (the pending page's "Check again"). */
+/**
+ * Ask Authentik again now (the pending page's "Check again"). `signedIn`
+ * false: the session must sign in again.
+ */
 export const recheckAccess = createServerFn({ method: "POST" }).handler(
 	(): Promise<AccessStatus> =>
 		appAuth.accessStatus(getRequest(), { recheck: true }),
@@ -50,16 +60,21 @@ async function requireSignedIn() {
 	return user;
 }
 
-/** The admin page's facts. Admins only: on Cloud, the owner. */
+/**
+ * The admin page's facts. Admins only (on Cloud, the owner and the people
+ * in the App's Admins group; behind the edge, the owner). Access requests
+ * exist in request mode only, and never behind the edge.
+ */
 export const getAdminOverview = createServerFn({ method: "GET" }).handler(
 	async (): Promise<{ username: string; pendingRequests: number | null }> => {
 		const user = await requireSignedIn();
 		await appAuth.requireAdmin(user);
 		return {
 			username: user.username,
-			pendingRequests: isCloud()
-				? null
-				: (await appAuth.listPendingRequests(user)).length,
+			pendingRequests:
+				!behindCloudEdge() && signupMode() === "request"
+					? (await appAuth.listPendingRequests(user)).length
+					: null,
 		};
 	},
 );

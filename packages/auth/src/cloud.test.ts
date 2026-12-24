@@ -316,6 +316,7 @@ describe("accessStatus", () => {
 			member: false,
 			admin: false,
 			requestedAt: null,
+			signup: "invite",
 		});
 	});
 
@@ -328,6 +329,7 @@ describe("accessStatus", () => {
 			member: true,
 			admin: true,
 			requestedAt: null,
+			signup: "invite",
 		});
 	});
 });
@@ -348,6 +350,16 @@ describe("access requests", () => {
 		if (!alice) throw new Error("expected a user");
 		expect((await apiErrorOf(a.listPendingRequests(alice))).status).toBe(403);
 		expect((await apiErrorOf(a.approveRequest(alice, "x"))).status).toBe(403);
+	});
+
+	test("membership by sub is the edge's call: both membership reads throw", async () => {
+		const a = auth();
+		await expect(a.currentMembership("sub", "alice")).rejects.toThrow(
+			/platform edge/,
+		);
+		await expect(a.currentMembershipOrNull("sub", "alice")).rejects.toThrow(
+			/platform edge/,
+		);
 	});
 });
 

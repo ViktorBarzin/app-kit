@@ -20,4 +20,5 @@ export {
 	type MockAuthentikOptions,
 	type MockUser,
 	startMockAuthentik,
+	type TokenRequestRecord,
 } from "./mock-authentik.js";
