@@ -1,12 +1,17 @@
 /**
- * The few Authentik API calls an app makes (base `<apiUrl>/api/v3`):
+ * The few Authentik API calls an app makes in request mode, all with the
+ * approver token (base `<apiUrl>/api/v3`). The approver sees only the people
+ * who asked: the sign-up flow grants it `view_user` on each requester.
  *
- * - find a user and their groups (reader token):
+ * - find a requester and their groups:
  *   `GET /core/users/?username=<u>&include_groups=true`
- * - find the users group's pk by name (reader token), when it is not configured:
+ * - find the users group's pk by name, when it is not configured:
  *   `GET /core/groups/?name=<n>`
- * - add a user to the users group (approver token):
+ * - add a user to the users group:
  *   `POST /core/groups/<group_pk>/add_user/` with `{"pk": <user_pk>}`
+ *
+ * Membership re-checks do not use this API: they read each person's groups
+ * from their own refreshed tokens (membership.ts).
  *
  * Users are keyed on `sub` and never authorized by name: a username lookup
  * only counts when the user's `uid` equals the `sub` the app holds (the
@@ -106,7 +111,7 @@ export function createAuthentikClient(
 	async function usersGroupPk(): Promise<string> {
 		if (cfg.usersGroupPk) return cfg.usersGroupPk;
 		const query = new URLSearchParams({ name: cfg.usersGroup });
-		const response = await call(cfg.readerToken, `/core/groups/?${query}`);
+		const response = await call(cfg.approverToken, `/core/groups/?${query}`);
 		for (const raw of await readResults(response, "group lookup")) {
 			const group = raw as { name?: unknown; pk?: unknown };
 			if (group.name === cfg.usersGroup && typeof group.pk === "string")
@@ -118,7 +123,7 @@ export function createAuthentikClient(
 	return {
 		async findUser(sub, username) {
 			const query = new URLSearchParams({ username, include_groups: "true" });
-			const response = await call(cfg.readerToken, `/core/users/?${query}`);
+			const response = await call(cfg.approverToken, `/core/users/?${query}`);
 			for (const raw of await readResults(response, "user lookup")) {
 				const found = raw as Record<string, unknown>;
 				if (found.username !== username || found.uid !== sub) continue;
