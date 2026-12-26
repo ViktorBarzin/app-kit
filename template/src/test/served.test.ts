@@ -43,3 +43,21 @@ test("at the budget it gives the last status: 0 when nothing listened", async ()
 		}),
 	).toBe(0);
 });
+
+test("waits for a slow first answer instead of aborting it", async () => {
+	// vite's first SSR render takes about 8 s on a loaded box; aborting it
+	// restarts the render cold, so the probe never saw an answer.
+	server = Bun.serve({
+		port: 0,
+		idleTimeout: 30,
+		fetch: async () => {
+			await Bun.sleep(6000);
+			return new Response("ok");
+		},
+	});
+	expect(
+		await statusWhenServed(`http://127.0.0.1:${server.port}/`, {
+			budgetMs: 15_000,
+		}),
+	).toBe(200);
+}, 20_000);
