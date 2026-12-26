@@ -230,6 +230,32 @@ describe("template build.yml", () => {
 		expect(route).toContain("ci-route --request build.yml");
 	});
 
+	// On the homelab fallback runner the image builds on the cluster's
+	// buildkitd, whose cache stays on its disk; moving the Actions cache over
+	// the home internet link made those builds about 3.4x slower than on
+	// GitHub (infra stacks/woodpecker/buildkitd.tf, 2026-12-26).
+	test("homelab builds use buildkitd and no Actions cache; GitHub's runners keep it", async () => {
+		const build = (await workflow("template/.github/workflows/build.yml")).jobs
+			.build as Job;
+		const buildx = build.steps.find((s) =>
+			s.uses?.startsWith("docker/setup-buildx-action@"),
+		);
+		expect(buildx?.with?.driver).toBe(
+			"${{ inputs.runner == 'homelab' && 'remote' || 'docker-container' }}",
+		);
+		expect(buildx?.with?.endpoint).toBe(
+			"${{ inputs.runner == 'homelab' && 'tcp://buildkitd.woodpecker.svc.cluster.local:1234' || '' }}",
+		);
+		const push = build.steps.find((s) =>
+			s.uses?.startsWith("docker/build-push-action@"),
+		);
+		for (const key of ["cache-from", "cache-to"]) {
+			const value = String(push?.with?.[key]);
+			expect(value).toStartWith("${{ inputs.runner != 'homelab' && 'type=gha,");
+			expect(value).toEndWith("' || '' }}");
+		}
+	});
+
 	test("the step holding FORGEJO_GIT_TOKEN downloads nothing", async () => {
 		const wf = await workflow("template/.github/workflows/build.yml");
 		for (const job of Object.values(wf.jobs))

@@ -183,7 +183,14 @@ jobs:
           git tag "$NEXT" 2>/dev/null
           git push "https://${FORGEJO_REPO%%/*}:${FORGEJO_GIT_TOKEN}@forgejo.viktorbarzin.me/${FORGEJO_REPO}.git" "$NEXT" && echo "pushed tag $NEXT to forgejo" || echo "tag push failed (non-blocking)"
           exit 0
+      # On the homelab fallback runner (runner=homelab) the image builds on the
+      # cluster's shared buildkitd, whose layer cache stays on its own disk
+      # (infra stacks/woodpecker/buildkitd.tf), so no cache crosses the
+      # internet. GitHub's runners keep the Actions cache below.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: ${{ inputs.runner == 'homelab' && 'remote' || 'docker-container' }}
+          endpoint: ${{ inputs.runner == 'homelab' && 'tcp://buildkitd.woodpecker.svc.cluster.local:1234' || '' }}
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ghcr.io
@@ -205,8 +212,8 @@ jobs:
           tags: |
             ghcr.io/viktorbarzin/starter:${{ steps.meta.outputs.sha }}
             ghcr.io/viktorbarzin/starter:latest
-          cache-from: type=gha,scope=starter
-          cache-to: type=gha,mode=max,scope=starter
+          cache-from: ${{ inputs.runner != 'homelab' && 'type=gha,scope=starter' || '' }}
+          cache-to: ${{ inputs.runner != 'homelab' && 'type=gha,mode=max,scope=starter' || '' }}
       # Keep the newest ~10 versions on ghcr (latest rides the newest one).
       - name: ghcr retention (keep 10)
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
