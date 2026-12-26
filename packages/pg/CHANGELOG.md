@@ -1,5 +1,17 @@
 # @viktorbarzin/pg
 
+## 1.3.0
+
+### Minor Changes
+
+- A pool connection idle for 30 seconds, `POOL_IDLE_TIMEOUT_S`, now closes.
+  Before, it stayed open: Bun opens the pool up to `max` on the first query,
+  so an app pod held its whole pool on the shared cluster even when no one
+  used the app. `createSqlClient` and `createPool` take `idleTimeout` in seconds to
+  change it per app; `0` keeps idle connections open. A realtime LISTEN client
+  keeps passing `idleTimeout: 0`, as the template does. `runMigrateCli` uses
+  `0`, so its advisory lock lasts as long as its session.
+
 ## 1.2.0
 
 ### Minor Changes

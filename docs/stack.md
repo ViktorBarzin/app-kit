@@ -599,8 +599,9 @@ No app runs its own database pod.
 - **Connections.** Each pod uses 5: a pool of 4 and 1 `LISTEN` connection
   (on Cloud, a pool of `CLOUD_DATABASE_POOL_SIZE`; see "Running on Cloud").
   The `migrate` init container uses 1 more while it runs. A CronJob uses at
-  most 2. The primary allows 300 in total, so more replicas need a check of
-  the budget first.
+  most 2. A pool connection idle for 30 s closes (`POOL_IDLE_TIMEOUT_S`), so
+  a quiet pod holds only its `LISTEN` connection. The primary allows 400 in
+  total, so more replicas need a check of the budget first.
 - **Migrations.** `bun run db:generate` writes them to `drizzle/`. The
   `migrate` init container applies them from the same image, under
   `pg_advisory_lock`. Keep them additive: expand in one release and contract

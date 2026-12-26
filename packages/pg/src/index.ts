@@ -9,6 +9,11 @@
  *   entrypoint uses 1. On Cloud the pool is CLOUD_DATABASE_POOL_SIZE
  *   (connectionBudgetFromEnv); a platform with a smaller per-role
  *   connection limit sizes the pool with `max` and connectionBudget().
+ * - A pool connection idle for POOL_IDLE_TIMEOUT_S (30 s) closes, so a quiet
+ *   pod keeps only its LISTEN connection and the shared max_connections goes
+ *   to pods that are busy. Bun opens the pool up to `max` on the first query
+ *   and again after the pool drained. The realtime LISTEN client and the
+ *   migrate entrypoint pass idleTimeout 0.
  * - Nothing connects at import time: the first getDb() call opens the pool.
  * - drizzle-orm's migrator takes no lock of its own, so runMigrations holds a
  *   session-level pg_advisory_lock around it.
@@ -30,6 +35,14 @@ export interface PgSettings {
 
 /** ADR budget: 5 connections per pod, one of them the realtime LISTEN. The default pool size. */
 export const APP_POOL_MAX = 4;
+
+/**
+ * Seconds a pool connection may sit idle before Bun closes it. Requests come
+ * in bursts a few seconds apart, and an in-cluster reconnect costs a few
+ * milliseconds, so 30 s keeps a connection through a burst and lets a quiet
+ * pod give its connections back. Bun's own default is 0, never.
+ */
+export const POOL_IDLE_TIMEOUT_S = 30;
 
 /** How many Postgres connections one app pod may hold, and how it spends them. */
 export interface ConnectionBudget {
@@ -115,6 +128,11 @@ export async function readPasswordFile(path: string): Promise<string> {
 	return text.replace(/\r?\n$/, "");
 }
 
+/**
+ * A Bun SQL client for `settings`. `max` defaults to APP_POOL_MAX and
+ * `idleTimeout` (seconds) to POOL_IDLE_TIMEOUT_S; 0 keeps idle connections
+ * open, as a realtime LISTEN client needs.
+ */
 export function createSqlClient(
 	settings: PgSettings,
 	opts: { max?: number; idleTimeout?: number } = {},
@@ -123,7 +141,7 @@ export function createSqlClient(
 	return new SQL({
 		url: settings.url,
 		max: opts.max ?? APP_POOL_MAX,
-		idleTimeout: opts.idleTimeout ?? 0,
+		idleTimeout: opts.idleTimeout ?? POOL_IDLE_TIMEOUT_S,
 		...(passwordFile ? { password: () => readPasswordFile(passwordFile) } : {}),
 	});
 }
@@ -137,13 +155,16 @@ export interface Pool<TSchema extends Record<string, unknown>> {
 /**
  * The app's pool, once per process (keyed by `key`): lazy, so nothing
  * connects until the first getDb() or getClient(). `max` (default
- * APP_POOL_MAX) is read when the pool opens.
+ * APP_POOL_MAX) is read when the pool opens. `idleTimeout` (seconds,
+ * default POOL_IDLE_TIMEOUT_S) closes a connection idle that long; 0 never
+ * does.
  */
 export function createPool<TSchema extends Record<string, unknown>>(opts: {
 	settings: () => PgSettings;
 	schema: TSchema;
 	key?: string;
 	max?: number | (() => number);
+	idleTimeout?: number;
 }): Pool<TSchema> {
 	const slot = processSingleton(opts.key ?? "db.pool", () => ({
 		shared: null as { client: SQL; db: BunSQLDatabase<TSchema> } | null,
@@ -156,7 +177,12 @@ export function createPool<TSchema extends Record<string, unknown>>(opts: {
 					: (opts.max ?? APP_POOL_MAX);
 			if (!Number.isInteger(max) || max < 1)
 				throw new Error(`pool max must be a whole number >= 1 (got ${max})`);
-			const client = createSqlClient(opts.settings(), { max });
+			const client = createSqlClient(opts.settings(), {
+				max,
+				...(opts.idleTimeout === undefined
+					? {}
+					: { idleTimeout: opts.idleTimeout }),
+			});
 			slot.shared = { client, db: drizzle({ client, schema: opts.schema }) };
 		}
 		return slot.shared;
@@ -256,7 +282,11 @@ export async function runMigrateCli(opts: {
 	const folder = resolve(nonEmpty(env.MIGRATIONS_DIR) ?? "drizzle");
 	let client: SQL | null = null;
 	try {
-		client = createSqlClient(pgSettingsFromEnv(env), { max: 1 });
+		// idleTimeout 0: the advisory lock lives as long as the session does.
+		client = createSqlClient(pgSettingsFromEnv(env), {
+			max: 1,
+			idleTimeout: 0,
+		});
 		await runMigrations(client, {
 			migrationsFolder: folder,
 			lockKey: opts.lockKey,
