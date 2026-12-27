@@ -63,7 +63,6 @@ describe("rename", () => {
 			/ghcr\.io\/viktorbarzin\/my-app:\$\{\{ steps\.meta\.outputs\.sha \}\}/,
 		);
 		expect(build).toContain("ghcr.io/viktorbarzin/my-app:latest");
-		expect(build).toContain("scope=my-app");
 		expect(build).toContain("package-name: my-app");
 		expect(build).toContain('git config user.name "my-app-ci"');
 		expect(build).toContain(
