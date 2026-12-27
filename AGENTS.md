@@ -53,7 +53,7 @@ one-way push mirror where Actions run; never commit there.
 
 ## Commands
 
-Use `/usr/local/bin/bun` (1.4.3); `~/.bun/bin/bun` is older and may come first
+Use `/usr/local/bin/bun` (1.5.0); `~/.bun/bin/bun` is older and may come first
 on PATH.
 
 ```sh

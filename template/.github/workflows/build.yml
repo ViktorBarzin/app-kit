@@ -88,7 +88,7 @@ jobs:
           echo "all @viktorbarzin packages resolve on Forgejo"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.3
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run check
       # Build before typecheck and tests: vite writes src/routeTree.gen.ts, and
@@ -165,7 +165,7 @@ jobs:
           echo $! > "$RUNNER_TEMP/image-build.pid"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.3
+          bun-version: 1.5.0
           # Saving bun's download cache costs more than the ~3 s install.
           no-cache: true
       - run: bun install --frozen-lockfile

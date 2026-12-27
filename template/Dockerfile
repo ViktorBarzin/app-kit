@@ -7,7 +7,7 @@
 # Deploy, on the infra path as the Deployment's init container.
 
 # --- build: install with the pinned Bun, then vite build + bundled entrypoints
-FROM oven/bun:1.4.3 AS build
+FROM oven/bun:1.5.0 AS build
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml ./
 RUN bun install --frozen-lockfile
@@ -20,7 +20,7 @@ ARG CLOUD_BUILD_ENV=
 RUN eval "$(printf '%s' "$CLOUD_BUILD_ENV" | base64 -d)" && bun run build
 
 # --- runtime: distroless Bun, non-root, only the build output
-FROM oven/bun:1.4.3-distroless
+FROM oven/bun:1.5.0-distroless
 WORKDIR /app
 # SERVICE_VERSION: the commit the image is built from (build.yml passes it;
 # on Cloud, Cloud sets it on the pod to the Deploy's commit); logs carry it

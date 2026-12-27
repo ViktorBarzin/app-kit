@@ -475,14 +475,14 @@ flowchart TD
 |---|---|
 | Language | TypeScript for the UI and the backend |
 | Framework | TanStack Start, React, shadcn/ui, TanStack Query |
-| Runtime | Bun 1.4.3, pinned in `packageManager`. Nitro's `bun` preset builds the server |
+| Runtime | Bun 1.5.0, pinned in `packageManager`. Nitro's `bun` preset builds the server |
 | Database | Drizzle with the `bun-sql` driver, on the shared CloudNativePG cluster |
 | Background work | pg-boss workers and Kubernetes CronJobs, bundled into the app image |
 | Accounts | Authentik, through OIDC. Better Auth keeps the sessions in the app's database |
 | Realtime | Postgres `LISTEN`/`NOTIFY`, relayed to the browser over Server-Sent Events |
 | Tests | `bun test` with happy-dom and Testing Library, Playwright for end-to-end |
 | Lint and format | Biome |
-| Image | built on `oven/bun:1.4.3`, runs on `oven/bun:1.4.3-distroless` as user `10001` |
+| Image | built on `oven/bun:1.5.0`, runs on `oven/bun:1.5.0-distroless` as user `10001` |
 | Build | GitHub Actions, started by Woodpecker on GitHub's runners, or on the homelab's when the private minutes are used up; image pushed to ghcr.io |
 | Deploy | Woodpecker sets the image tag. Terraform owns everything else |
 
