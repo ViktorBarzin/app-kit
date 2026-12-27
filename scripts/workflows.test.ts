@@ -10,13 +10,15 @@
  *   FORGEJO_GIT_TOKEN downloads nothing.
  */
 import { describe, expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 
 interface Step {
 	name?: string;
+	if?: string;
 	uses?: string;
 	run?: string;
 	env?: Record<string, string>;
@@ -187,13 +189,15 @@ describe("template build.yml", () => {
 	// A private app spends the account's 2,000 monthly Actions minutes, and
 	// every job bills at least a whole minute. Its tests run before it lands
 	// (AGENTS.md, "Test locally first"); only the public template, whose
-	// minutes are free, runs them in CI.
+	// minutes are free, runs them in CI. The Slack alert on failure is a step,
+	// not a job of its own that bills another minute.
 	test("an app runs one job; only the public template runs the tests", async () => {
 		const wf = (await workflow(
 			"template/.github/workflows/build.yml",
 		)) as Workflow & {
 			concurrency?: { "cancel-in-progress"?: boolean };
 		};
+		expect(Object.keys(wf.jobs)).toEqual(["lint-and-test", "build"]);
 		expect(wf.jobs["lint-and-test"]?.if).toBe(
 			"github.repository == 'ViktorBarzin/app-template'",
 		);
@@ -204,6 +208,11 @@ describe("template build.yml", () => {
 		expect(runText(wf.jobs.build as Job)).toContain("bun run typecheck");
 		expect(runText(wf.jobs.build as Job)).not.toContain("bun run test");
 		expect(wf.concurrency?.["cancel-in-progress"]).toBe(true);
+		for (const job of Object.values(wf.jobs)) {
+			const last = job.steps.at(-1);
+			expect(last?.if).toBe("failure()");
+			expect(last?.run).toContain("secrets.SLACK_WEBHOOK");
+		}
 	});
 
 	// Every build starts from Woodpecker, which picks GitHub's runners or the
@@ -233,27 +242,133 @@ describe("template build.yml", () => {
 	// On the homelab fallback runner the image builds on the cluster's
 	// buildkitd, whose cache stays on its disk; moving the Actions cache over
 	// the home internet link made those builds about 3.4x slower than on
-	// GitHub (infra stacks/woodpecker/buildkitd.tf, 2026-12-26).
-	test("homelab builds use buildkitd and no Actions cache; GitHub's runners keep it", async () => {
+	// GitHub (infra stacks/woodpecker/buildkitd.tf, 2026-12-26). On GitHub's
+	// runners a fresh buildx container cost 11-20 s a job and exporting the
+	// Actions cache 30-100 s, more than the cache saved (job logs,
+	// 2026-12-27), so they build on the runner's own Docker with no cache.
+	test("homelab builds use buildkitd; GitHub's runners use their own Docker and no cache", async () => {
 		const build = (await workflow("template/.github/workflows/build.yml")).jobs
 			.build as Job;
-		const buildx = build.steps.find((s) =>
+		const buildx = build.steps.filter((s) =>
 			s.uses?.startsWith("docker/setup-buildx-action@"),
 		);
-		expect(buildx?.with?.driver).toBe(
-			"${{ inputs.runner == 'homelab' && 'remote' || 'docker-container' }}",
+		expect(buildx).toHaveLength(1);
+		expect(buildx[0]?.if).toBe("inputs.runner == 'homelab'");
+		expect(buildx[0]?.with?.driver).toBe("remote");
+		expect(buildx[0]?.with?.endpoint).toBe(
+			"tcp://buildkitd.woodpecker.svc.cluster.local:1234",
 		);
-		expect(buildx?.with?.endpoint).toBe(
-			"${{ inputs.runner == 'homelab' && 'tcp://buildkitd.woodpecker.svc.cluster.local:1234' || '' }}",
-		);
-		const push = build.steps.find((s) =>
-			s.uses?.startsWith("docker/build-push-action@"),
-		);
-		for (const key of ["cache-from", "cache-to"]) {
-			const value = String(push?.with?.[key]);
-			expect(value).toStartWith("${{ inputs.runner != 'homelab' && 'type=gha,");
-			expect(value).toEndWith("' || '' }}");
+		for (const step of build.steps) {
+			expect(step.with?.["cache-from"]).toBeUndefined();
+			expect(step.with?.["cache-to"]).toBeUndefined();
+			expect(step.run ?? "").not.toContain("--cache-");
 		}
+		const setupBun = build.steps.find((s) =>
+			s.uses?.startsWith("oven-sh/setup-bun@"),
+		);
+		expect(setupBun?.with?.["no-cache"]).toBe(true);
+	});
+
+	// The image builds in the background while the runner lints, builds and
+	// type-checks the same commit, so a push bills one minute, not two. The
+	// push itself waits for both: a failing check never reaches ghcr.
+	test("the image builds alongside the checks, and only a checked image is pushed", async () => {
+		const build = (await workflow("template/.github/workflows/build.yml")).jobs
+			.build as Job;
+		const at = (match: (s: Step) => boolean) => {
+			const i = build.steps.findIndex(match);
+			expect(i).toBeGreaterThanOrEqual(0);
+			return i;
+		};
+		const runs = (cmd: string) => (s: Step) => (s.run ?? "").trim() === cmd;
+		const start = at((s) => s.name === "Start the image build");
+		const wait = at((s) => s.name === "Wait for the image build");
+		const push = at((s) => !!s.uses?.startsWith("docker/build-push-action@"));
+		const install = at(runs("bun install --frozen-lockfile"));
+		expect(start).toBeLessThan(install);
+		for (const cmd of ["bun run check", "bun run build", "bun run typecheck"]) {
+			const check = at(runs(cmd));
+			expect(check).toBeLessThan(wait);
+			expect(build.steps[check]?.if).toBeUndefined();
+		}
+		expect(wait).toBeLessThan(push);
+		// The push sends the workspace again; it must hold only the commit, as
+		// it did when the background build started.
+		const restore = at(runs("git reset --hard --quiet && git clean -ffdxq"));
+		expect(restore).toBeGreaterThan(at(runs("bun run typecheck")));
+		expect(restore).toBeLessThan(push);
+		for (const i of [start, wait, push])
+			expect(build.steps[i]?.if).toBeUndefined();
+
+		// Same Dockerfile, platform and build args as the push, so the push
+		// takes every layer from the builder's cache.
+		const startRun = build.steps[start]?.run ?? "";
+		const pushWith = build.steps[push]?.with ?? {};
+		expect(pushWith.push).toBe(true);
+		expect(pushWith.provenance).toBe(false);
+		expect(startRun).toContain("--provenance=false");
+		expect(startRun).toContain(`--platform ${pushWith.platforms}`);
+		expect(startRun).toContain(`--file ${pushWith.file}`);
+		for (const arg of String(pushWith["build-args"]).trim().split("\n")) {
+			const [name] = arg.split("=");
+			expect(startRun).toContain(`--build-arg ${name}=`);
+		}
+		expect(build.steps[wait]?.run).toContain("exit");
+	});
+
+	// GitHub runs each step as `bash -eo pipefail`, in a shell of its own.
+	// Run the two steps that way with a stand-in `docker`: the wait step must
+	// carry the image build's result, failure included, into the job.
+	test.each([
+		[0, 0],
+		[1, 1],
+		[17, 17],
+	])("a background build that exits %i makes the wait step exit %i", async (dockerExit, want) => {
+		const build = (await workflow("template/.github/workflows/build.yml")).jobs
+			.build as Job;
+		const step = (name: string) =>
+			build.steps.find((s) => s.name === name)?.run ?? "";
+		const dir = await mkdtemp(join(tmpdir(), "image-build-"));
+		try {
+			await writeFile(
+				join(dir, "docker"),
+				`#!/bin/sh\nsleep 0.3\nexit ${dockerExit}\n`,
+				{ mode: 0o755 },
+			);
+			const env = {
+				...process.env,
+				PATH: `${dir}:${process.env.PATH}`,
+				RUNNER_TEMP: dir,
+				SHA: "0123abcd",
+			};
+			const run = (script: string) =>
+				Bun.spawnSync(
+					["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+					{
+						cwd: dir,
+						env,
+					},
+				).exitCode;
+			expect(run(step("Start the image build"))).toBe(0);
+			expect(run(step("Wait for the image build"))).toBe(want);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	// The Forgejo registry check only explains a failed install; on a good
+	// commit it would spend ~7 s of every run.
+	test("the @viktorbarzin package check runs only when the install fails", async () => {
+		const build = (await workflow("template/.github/workflows/build.yml")).jobs
+			.build as Job;
+		const install = build.steps.findIndex(
+			(s) => (s.run ?? "").trim() === "bun install --frozen-lockfile",
+		);
+		const check = build.steps[install + 1];
+		expect(check?.name).toBe(
+			"Check the @viktorbarzin packages resolve on Forgejo",
+		);
+		expect(check?.if).toBe("failure()");
 	});
 
 	test("the step holding FORGEJO_GIT_TOKEN downloads nothing", async () => {
