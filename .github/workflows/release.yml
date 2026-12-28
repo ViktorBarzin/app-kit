@@ -126,7 +126,7 @@ jobs:
             npm publish "./release-packs/${tarball}" --provenance=false
             tag="${name}@${version}"
             git tag "$tag"
-            git push "https://viktor:${FORGEJO_GIT_TOKEN}@forgejo.viktorbarzin.me/viktor/app-kit.git" "refs/tags/${tag}"
+            git push "https://viktor:${FORGEJO_GIT_TOKEN}@forgejo.viktorbarzin.me/viktor/app-stack.git" "refs/tags/${tag}"
             echo "published ${tag} on Forgejo"
           done < release-packs/release-plan.tsv
 

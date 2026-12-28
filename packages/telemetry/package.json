@@ -27,10 +27,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ViktorBarzin/app-kit.git",
+		"url": "git+https://github.com/ViktorBarzin/app-stack.git",
 		"directory": "packages/telemetry"
 	},
-	"homepage": "https://github.com/ViktorBarzin/app-kit/tree/master/packages/telemetry#readme",
+	"homepage": "https://github.com/ViktorBarzin/app-stack/tree/master/packages/telemetry#readme",
 	"publishConfig": {
 		"access": "public",
 		"provenance": true

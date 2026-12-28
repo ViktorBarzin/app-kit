@@ -1,4 +1,4 @@
-# app-kit
+# app-stack
 
 Shared `@viktorbarzin/*` packages and the app template for the default app
 stack ([ADR-0001](docs/adr/0001-default-app-stack.md)). The
@@ -16,7 +16,7 @@ scripts/           check-public.ts, check-readmes.ts, release.ts, export-templat
 .github/workflows/ ci.yml (every push), release.yml (master)
 ```
 
-Canonical repo: Forgejo `viktor/app-kit`. GitHub `ViktorBarzin/app-kit` is a
+Canonical repo: Forgejo `viktor/app-stack`. GitHub `ViktorBarzin/app-stack` is a
 one-way push mirror where Actions run; never commit there.
 
 ## Rules for the packages

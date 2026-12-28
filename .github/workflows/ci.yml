@@ -1,6 +1,6 @@
 name: CI
 
-# Committed on the FORGEJO side (viktor/app-kit); this GitHub repo is a
+# Committed on the FORGEJO side (viktor/app-stack); this GitHub repo is a
 # one-way push mirror. Runs on every mirrored branch.
 on:
   workflow_dispatch:

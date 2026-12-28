@@ -1,8 +1,8 @@
-# gitleaks config for app-kit: the default rules over the whole repository,
+# gitleaks config for app-stack: the default rules over the whole repository,
 # plus two rules that apply only to the published packages (scripts/check-public.ts
 # checks the same, line by line). The template and the scripts name the
 # homelab on purpose; the packages must not.
-title = "app-kit"
+title = "app-stack"
 
 [extend]
 useDefault = true

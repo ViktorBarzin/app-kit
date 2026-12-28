@@ -82,7 +82,7 @@ describe("copyTemplate", () => {
 		const target = await mkdtemp(join(tmpdir(), "export-"));
 		dirs.push(target);
 		await copyTemplate(target);
-		// Not the absolute path of app-kit's own template/AGENTS.md.
+		// Not the absolute path of app-stack's own template/AGENTS.md.
 		expect(await readlink(join(target, "CLAUDE.md"))).toBe("AGENTS.md");
 	});
 });
@@ -198,7 +198,7 @@ describe("exportTemplate without --target (round 9)", () => {
 		expect(result.target.startsWith(join(root, "app-template-"))).toBe(true);
 		expect(await readdir(root)).toEqual([]);
 		expect(git(["log", "--format=%s", "master"], remote)).toStartWith(
-			"Export template from app-kit ",
+			"Export template from app-stack ",
 		);
 		expect(git(["show", "master:package.json"], remote)).not.toContain(
 			"workspace:",
@@ -336,7 +336,7 @@ describe("applyVariant (the fixture)", () => {
 		expect(root).toContain("fixture-build-env");
 	});
 
-	test("leaves app-kit's template untouched", async () => {
+	test("leaves app-stack's template untouched", async () => {
 		const target = await mkdtemp(join(tmpdir(), "export-fixture-"));
 		dirs.push(target);
 		const before = await readFile("template/vite.config.ts", "utf8");
@@ -403,7 +403,7 @@ describe("exportTemplate --variant fixture", () => {
 			{ remote, tmpRoot: root, log: () => {} },
 		);
 		expect(git(["log", "-1", "--format=%s", "master"], remote)).toStartWith(
-			"Export template, fixture variant, from app-kit ",
+			"Export template, fixture variant, from app-stack ",
 		);
 		expect(git(["show", "master:src/fixture/routes.ts"], remote)).toContain(
 			"handleFixture",

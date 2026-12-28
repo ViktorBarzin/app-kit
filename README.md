@@ -1,4 +1,4 @@
-# app-kit
+# app-stack
 
 Shared packages and the app template for the default app stack (ADR-0001):
 TanStack Start on Bun, Drizzle on Postgres, Authentik sign-in through
@@ -30,8 +30,8 @@ export and applies the edits in `fixture/variant.ts`, and the result is
 `viktor/app-template-fixture` (`cloud new <app> --template fixture`). Its
 `FIXTURE.md` lists the test routes.
 
-The canonical repository is `viktor/app-kit` on Forgejo. The GitHub repository
-`ViktorBarzin/app-kit` is a one-way push mirror where GitHub Actions run CI and
+The canonical repository is `viktor/app-stack` on Forgejo. The GitHub repository
+`ViktorBarzin/app-stack` is a one-way push mirror where GitHub Actions run CI and
 publishing; commits made on GitHub are overwritten by the next sync.
 
 ## Develop
@@ -100,11 +100,11 @@ with a Forgejo token that has `write:package` in `.npmrc`.
 
 ## GitHub secrets
 
-On `ViktorBarzin/app-kit`, the environment `forgejo-publish` (deployments from
+On `ViktorBarzin/app-stack`, the environment `forgejo-publish` (deployments from
 `master` only) holds `FORGEJO_PACKAGE_TOKEN` (a Forgejo token with
 `write:package` for the `viktor` account; Vault
 `secret/ci/global` `forgejo_push_token`) and `FORGEJO_GIT_TOKEN` (write
-access to `viktor/app-kit`, for the release tags).
+access to `viktor/app-stack`, for the release tags).
 
 The environment `npm-publish` (deployments from `master` only) holds
 `NPM_TOKEN`, a granular npm token for the `viktorbarzin` account with
@@ -112,7 +112,7 @@ read and write on all packages and 2FA bypass (Vault `secret/viktor`
 `npm_publish_token`). It expires on 2027-02-11. After that the npm mirror
 fails and Forgejo, where the apps install from, is unaffected. To renew,
 create a new token on npmjs.com, then update Vault and the secret:
-`gh secret set NPM_TOKEN --env npm-publish -R ViktorBarzin/app-kit`.
+`gh secret set NPM_TOKEN --env npm-publish -R ViktorBarzin/app-stack`.
 
 ## One-time npm setup, for the mirror
 
@@ -125,11 +125,11 @@ published by hand once, with Viktor's security key.
    `npm publish .packs/<tarball> --access public`. This first version has no
    provenance statement.
 3. For each package on npmjs.com, Settings, Trusted Publisher, GitHub Actions:
-   organisation or user `ViktorBarzin`, repository `app-kit`, workflow
+   organisation or user `ViktorBarzin`, repository `app-stack`, workflow
    filename `release.yml`, environment `npm-publish`. Publishers created after
    2026-09-03 allow only `npm stage publish` by default; also allow
    `npm publish`.
-4. On GitHub `ViktorBarzin/app-kit`, the environment `npm-publish` exists
+4. On GitHub `ViktorBarzin/app-stack`, the environment `npm-publish` exists
    (deployments from `master` only), and the repository variable
    `NPM_PUBLISH_ENABLED` is `true`.
 5. Optionally, in each package's npm settings, require trusted publishing and

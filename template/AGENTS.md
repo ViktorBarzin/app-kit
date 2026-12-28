@@ -8,7 +8,7 @@
 > HTTP endpoints are server routes (`createFileRoute(...)({ server: { handlers } })`).
 > If you catch yourself writing a Next.js pattern, load the skills below first.
 
-`starter` is built on the default app stack (ADR-0001, in app-kit at `docs/adr/0001-default-app-stack.md`):
+`starter` is built on the default app stack (ADR-0001, in app-stack at `docs/adr/0001-default-app-stack.md`):
 TanStack Start on Bun, Drizzle on the shared CNPG Postgres, Authentik
 accounts through app-side OIDC, realtime over Postgres LISTEN/NOTIFY and SSE.
 The shared plumbing lives in the `@viktorbarzin/*` packages (table below);
@@ -157,13 +157,13 @@ are, except where this section says otherwise.
   upload and serves every download, as streams (`putStream`,
   `getStream`), never a whole file in memory. A request body is at most
   100 MiB. A write past the Size's quota fails with S3 code
-  `AccessDenied`. app-kit's `docs/stack.md` ("Files on Cloud") has a
+  `AccessDenied`. app-stack's `docs/stack.md` ("Files on Cloud") has a
   streaming upload and download route.
 - **Background work.** A pg-boss worker or a cron job runs from this
   App's image as a `worker` or `cron` Service in the Project File, with an
   argv `command` such as `[bun, entrypoints/worker.js]` and its pool sized
   to `CLOUD_DATABASE_POOL_SIZE`. Read "Workers and cron jobs on Cloud" in
-  app-kit's `docs/stack.md` before you add one.
+  app-stack's `docs/stack.md` before you add one.
 - **Connections.** The pod's pool is `CLOUD_DATABASE_POOL_SIZE`, plus one
   LISTEN connection for realtime. A nano Postgres (5 connections) holds
   this App and one worker or cron at pool 1; with both, or with 2
@@ -323,7 +323,7 @@ calling it done.
 
 | Package | Owns | Wired in |
 |---|---|---|
-| `@viktorbarzin/log` | JSON-lines logs with OpenTelemetry field names (app-kit ADR-0002), the per-request log context, console redirection | everywhere, `nitro-plugin.server.ts`, `start.ts`, `auth.server.ts` |
+| `@viktorbarzin/log` | JSON-lines logs with OpenTelemetry field names (app-stack ADR-0002), the per-request log context, console redirection | everywhere, `nitro-plugin.server.ts`, `start.ts`, `auth.server.ts` |
 | `@viktorbarzin/runtime` | process singletons, idle timeout, drain and shutdown, error envelope, zod body/query validation, anti-framing headers, `/healthz` | `start.ts`, `nitro-plugin.server.ts`, `/api` routes |
 | `@viktorbarzin/metrics` | the process registry, `http_requests_total` and `http_request_duration_seconds`, `/metrics` on METRICS_PORT | `start.ts`, `nitro-plugin.server.ts` |
 | `@viktorbarzin/pg` | the pool (password file re-read per connection), the connection budget, migrations under an advisory lock, the migrate CLI, test databases | `db.server.ts`, `env.server.ts`, `entrypoints/migrate.ts` |
@@ -343,7 +343,7 @@ is pinned to an exact version here and upgraded by hand.
 
 ## Telemetry and logs
 
-Telemetry is on by default (app-kit ADR-0002, infra ADR-0041). Product
+Telemetry is on by default (app-stack ADR-0002, infra ADR-0041). Product
 events start whenever `TELEMETRY_WRITE_KEY` (or `TELEMETRY_WRITE_KEY_FILE`)
 is set; server error reports start whenever `SENTRY_DSN` is set. Both stay
 off in local runs and tests, which have neither.

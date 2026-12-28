@@ -444,7 +444,7 @@ export const Route = createFileRoute("/api/files")({
 
 A plain HTML form posts `multipart/form-data`; Bun's `request.formData()`
 reads the whole body into memory first. The fixture App's `/upload`
-(app-kit `fixture/files/src/fixture/upload.ts`) streams the form's file
+(app-stack `fixture/files/src/fixture/upload.ts`) streams the form's file
 part with `@fastify/busboy` instead.
 
 ## The template and the infra path
@@ -498,8 +498,8 @@ collaborative app that needs no SQL access.
 
 | Piece | Where |
 |---|---|
-| Shared packages and the template source | [`viktor/app-kit`](https://forgejo.viktorbarzin.me/viktor/app-kit) |
-| Template that new apps are created from | `viktor/app-template`, generated from `app-kit/template` |
+| Shared packages and the template source | [`viktor/app-stack`](https://forgejo.viktorbarzin.me/viktor/app-stack) |
+| Template that new apps are created from | `viktor/app-template`, generated from `app-stack/template` |
 | Kubernetes, Authentik and ingress for one app | infra `modules/kubernetes/tanstack_app` |
 | Database and password rotation | infra `stacks/dbaas` and `stacks/vault`, one map entry each |
 
@@ -508,7 +508,7 @@ CI runs.
 
 ```mermaid
 flowchart TD
-  K["app-kit: packages and the template source"] -->|export| T["app-template"]
+  K["app-stack: packages and the template source"] -->|export| T["app-template"]
   T -->|use template, rename| A[new app repo]
   A --> M["tanstack_app module"]
   M --> D["dbaas and vault maps"]

@@ -14,6 +14,9 @@ revised: 2026-10-16 (review panel)
 > Moved on 2026-11-03 from the `~/code` monorepo root (`docs/adr/0001-default-app-stack.md`)
 > to app-kit, which holds the shared packages and template this ADR asks for.
 >
+> On 2026-12-28 the repository was renamed from app-kit to app-stack, because
+> app-kit read as Apple's AppKit.
+>
 > On 2026-11-09 [ADR-0002](0002-otel-log-fields-and-telemetry.md) replaced the
 > log line under Delivery, Shared code: logs now use OpenTelemetry field
 > names, and new apps have telemetry on by default.
@@ -292,7 +295,7 @@ app behind Sablier.
 
 ```mermaid
 flowchart TD
-  K["app-kit: 7 packages and the template source"] -->|export| T["app-template"]
+  K["app-stack: 7 packages and the template source"] -->|export| T["app-template"]
   T -->|use template, rename| A[new app repo]
   A --> M["tanstack_app module"]
   M --> D["dbaas and vault maps"]
@@ -300,8 +303,8 @@ flowchart TD
 
 | Piece | Where | State |
 |---|---|---|
-| Packages: log, runtime, metrics, pg, oidc-token, auth, realtime (0.1.0) | `viktor/app-kit` on Forgejo, mirrored to GitHub `ViktorBarzin/app-kit` | CI green; release workflow builds and runs a dry run; nothing on npm yet |
-| Template | source in `app-kit/template`, exported to `viktor/app-template` | 5 Playwright e2e tests pass (sign-in, access request, two-tab realtime, LISTEN resync); the exported repo's CI stops at a "publish packages first" check until npm has the packages |
+| Packages: log, runtime, metrics, pg, oidc-token, auth, realtime (0.1.0) | `viktor/app-stack` on Forgejo, mirrored to GitHub `ViktorBarzin/app-stack` | CI green; release workflow builds and runs a dry run; nothing on npm yet |
+| Template | source in `app-stack/template`, exported to `viktor/app-template` | 5 Playwright e2e tests pass (sign-in, access request, two-tab realtime, LISTEN resync); the exported repo's CI stops at a "publish packages first" check until npm has the packages |
 | App module | infra `modules/kubernetes/tanstack_app`, checklist in infra `docs/agents/new-app.md` | tasks runs on it; the move planned and applied as 0 added, 0 changed, 0 destroyed, with the pod untouched |
 | Database maps | `stacks/dbaas` `app_databases`, `stacks/vault` `pg_app_roles` | tasks is the first entry |
 

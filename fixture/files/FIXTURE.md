@@ -2,8 +2,8 @@
 
 This repo is the template with test routes added. Cloud's parity suite
 creates Apps from it with `cloud new <app> --template fixture`. It is
-generated from app-kit: `fixture/` there overlays `template/`
-(`bun scripts/export-template.ts --variant fixture`). Change it in app-kit,
+generated from app-stack: `fixture/` there overlays `template/`
+(`bun scripts/export-template.ts --variant fixture`). Change it in app-stack,
 not here.
 
 Every route answers JSON, except `/upload-form` (HTML) and `/files/<key>`

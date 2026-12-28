@@ -51,12 +51,12 @@ To run the app on the homelab cluster without Cloud, follow
 mirror and CI, in order.
 
 This template is generated. Its source of truth is `template/` in
-[viktor/app-kit](https://forgejo.viktorbarzin.me/viktor/app-kit), where it
+[viktor/app-stack](https://forgejo.viktorbarzin.me/viktor/app-stack), where it
 builds and its HTTP and Playwright tests run against the `@viktorbarzin/*`
 packages in the same commit. `scripts/export-template.ts` there refreshes
 `viktor/app-template` after the packages are published, replacing each
 `workspace:^` range with `^<published version>` and writing `bun.lock`.
-Change the template in app-kit, not in `viktor/app-template`. Until those
+Change the template in app-stack, not in `viktor/app-template`. Until those
 packages are on Forgejo's npm registry and the export has written
 `bun.lock`, the template's own build fails at its first step with "publish
 @viktorbarzin packages first". `bunfig.toml` points the `@viktorbarzin` scope

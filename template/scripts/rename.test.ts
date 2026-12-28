@@ -181,7 +181,7 @@ describe("rename", () => {
 
 	test("a 50-character slug leaves a tree that passes biome check (round 7)", async () => {
 		const dir = await copyTemplate();
-		// The standalone config an App repo has: in app-kit the template's
+		// The standalone config an App repo has: in app-stack the template's
 		// biome.json extends the repo root's ("root": false), and
 		// export-template.ts writes that root config into the exported repo.
 		const own = JSON.parse(

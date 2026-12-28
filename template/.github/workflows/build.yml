@@ -63,8 +63,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       # The @viktorbarzin/* packages come from Forgejo's npm registry
-      # (bunfig.toml, app-kit ADR-0003). Until they are published there (and
-      # app-kit's export has written bun.lock), the install below cannot work;
+      # (bunfig.toml, app-stack ADR-0003). Until they are published there (and
+      # app-stack's export has written bun.lock), the install below cannot work;
       # say that plainly instead of failing inside bun.
       - name: Check the @viktorbarzin packages resolve on Forgejo
         run: |
@@ -78,11 +78,11 @@ jobs:
             if [ -z "$version" ]; then missing="$missing $spec"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error title=publish @viktorbarzin packages first::Not on Forgejo's npm registry:$missing. Publish them from viktor/app-kit (README, 'Releasing'), then refresh this repo with app-kit's scripts/export-template.ts."
+            echo "::error title=publish @viktorbarzin packages first::Not on Forgejo's npm registry:$missing. Publish them from viktor/app-stack (README, 'Releasing'), then refresh this repo with app-stack's scripts/export-template.ts."
             exit 1
           fi
           if [ ! -f bun.lock ]; then
-            echo "::error title=publish @viktorbarzin packages first::bun.lock is missing. Run app-kit's scripts/export-template.ts after the packages are published; it writes bun.lock."
+            echo "::error title=publish @viktorbarzin packages first::bun.lock is missing. Run app-stack's scripts/export-template.ts after the packages are published; it writes bun.lock."
             exit 1
           fi
           echo "all @viktorbarzin packages resolve on Forgejo"
@@ -170,8 +170,8 @@ jobs:
           no-cache: true
       - run: bun install --frozen-lockfile
       # The @viktorbarzin/* packages come from Forgejo's npm registry
-      # (bunfig.toml, app-kit ADR-0003). Until they are published there (and
-      # app-kit's export has written bun.lock), the install below cannot work;
+      # (bunfig.toml, app-stack ADR-0003). Until they are published there (and
+      # app-stack's export has written bun.lock), the install below cannot work;
       # say that plainly instead of failing inside bun. It runs only after a
       # failed install: on a good commit it would add ~7 s to every run.
       - name: Check the @viktorbarzin packages resolve on Forgejo
@@ -187,11 +187,11 @@ jobs:
             if [ -z "$version" ]; then missing="$missing $spec"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error title=publish @viktorbarzin packages first::Not on Forgejo's npm registry:$missing. Publish them from viktor/app-kit (README, 'Releasing'), then refresh this repo with app-kit's scripts/export-template.ts."
+            echo "::error title=publish @viktorbarzin packages first::Not on Forgejo's npm registry:$missing. Publish them from viktor/app-stack (README, 'Releasing'), then refresh this repo with app-stack's scripts/export-template.ts."
             exit 1
           fi
           if [ ! -f bun.lock ]; then
-            echo "::error title=publish @viktorbarzin packages first::bun.lock is missing. Run app-kit's scripts/export-template.ts after the packages are published; it writes bun.lock."
+            echo "::error title=publish @viktorbarzin packages first::bun.lock is missing. Run app-stack's scripts/export-template.ts after the packages are published; it writes bun.lock."
             exit 1
           fi
           echo "all @viktorbarzin packages resolve on Forgejo"

@@ -1,5 +1,5 @@
 /**
- * JSON-lines logging with OpenTelemetry log data model field names (app-kit
+ * JSON-lines logging with OpenTelemetry log data model field names (app-stack
  * ADR-0002): one JSON object per line on stdout with `timestamp`,
  * `severity_text`, `severity_number`, `body`, `logger.name`, the service
  * fields, the request context (`trace_id`, `span_id`, `enduser.id`), then

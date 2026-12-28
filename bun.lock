@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "app-kit",
+      "name": "app-stack",
       "devDependencies": {
         "@biomejs/biome": "2.4.5",
         "@changesets/cli": "^2.29.7",

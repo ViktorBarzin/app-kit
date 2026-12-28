@@ -1,6 +1,6 @@
 # @viktorbarzin/log
 
-A JSON-lines logger for the platform's log standard (app-kit ADR-0002): one
+A JSON-lines logger for the platform's log standard (app-stack ADR-0002): one
 object per line on stdout, with field names from the OpenTelemetry log data
 model and semantic conventions. No dependencies; works on Bun and Node.
 

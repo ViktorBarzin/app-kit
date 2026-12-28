@@ -21,10 +21,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ViktorBarzin/app-kit.git",
+		"url": "git+https://github.com/ViktorBarzin/app-stack.git",
 		"directory": "packages/runtime"
 	},
-	"homepage": "https://github.com/ViktorBarzin/app-kit/tree/master/packages/runtime#readme",
+	"homepage": "https://github.com/ViktorBarzin/app-stack/tree/master/packages/runtime#readme",
 	"publishConfig": {
 		"access": "public",
 		"provenance": true
