@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { app } from "#/app.config";
 import { Button } from "#/components/ui/button";
+import { formatUtc } from "#/lib/format-time";
 import { getAccessStatus, recheckAccess } from "#/server/access.functions";
 
 /**
@@ -62,7 +63,7 @@ function PendingPage() {
 					</p>
 					{status.requestedAt ? (
 						<p className="text-sm text-muted-foreground">
-							Requested {new Date(status.requestedAt).toLocaleString()}
+							Requested {formatUtc(status.requestedAt)}
 						</p>
 					) : null}
 					{stillWaiting ? (

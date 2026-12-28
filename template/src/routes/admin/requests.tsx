@@ -2,6 +2,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "#/components/ui/button";
+import { formatUtc } from "#/lib/format-time";
 import {
 	approveAccessRequest,
 	getAccessStatus,
@@ -82,7 +83,7 @@ function RequestsPage() {
 										: ""}
 								</p>
 								<p className="text-xs text-muted-foreground">
-									{new Date(request.requestedAt).toLocaleString()}
+									{formatUtc(request.requestedAt)}
 								</p>
 							</div>
 							<Button
