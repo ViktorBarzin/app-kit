@@ -1,0 +1,10 @@
+# Which GitHub workflows a push to this repo starts. ci-route reads this
+# file at the pushed commit (infra docs/architecture/ci-cd.md, "ci-route";
+# format in infra ci/route/rules.py). Without it a push to the default
+# branch starts build.yml. Converted from .woodpecker/build.yml on 2026-12-28.
+# ci.yml has no tag rule: the only tags pushed here are the <package>@<version>
+# tags release.yml itself pushes after publishing, and they need no CI run.
+workflows:
+  ci.yml:
+    branches: ['**']
+  release.yml: {}
