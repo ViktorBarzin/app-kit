@@ -752,8 +752,9 @@ This is the infra path. On Cloud, Cloud builds each push and rolls it out
 ```mermaid
 flowchart TD
   P[push to master on Forgejo] --> GH[GitHub mirror]
-  GH --> R0["Woodpecker build.yml: ci-route<br/>GitHub runners, or homelab runners<br/>when the private minutes are out"]
-  R0 --> T["GitHub Actions build.yml: Biome, typecheck"]
+  P -- "Forgejo webhook" --> R0["infra ci-route, for the repos in its repos.txt:<br/>GitHub runners, or homelab runners<br/>when the private minutes are out"]
+  GH -- "has the commit" --> R0
+  R0 -- "workflow_dispatch" --> T["GitHub Actions build.yml: Biome, typecheck"]
   T --> I["image build, pushed to ghcr.io<br/>tagged with the commit SHA and latest"]
   I -- "Woodpecker API, manual event with IMAGE_TAG" --> W[Woodpecker deploy.yml]
   W -- "kubectl set image" --> D[Deployment]

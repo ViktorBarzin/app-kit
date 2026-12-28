@@ -12,6 +12,7 @@
  *   library's screenshot suite in a digest-pinned Playwright image.
  */
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -274,10 +275,11 @@ describe("template build.yml", () => {
 		}
 	});
 
-	// Every build starts from Woodpecker, which picks GitHub's runners or the
-	// homelab's (infra docs/architecture/ci-cd.md, "Routing builds through
-	// Woodpecker"), so the workflow has no push trigger of its own.
-	test("Woodpecker starts the build; jobs read the runner from the dispatch", async () => {
+	// ci-route starts every build from the Forgejo push and picks GitHub's
+	// runners or the homelab's (infra docs/architecture/ci-cd.md, "ci-route"),
+	// so the workflow has no push trigger of its own and the app no Woodpecker
+	// relay: an app joins with one line in infra stacks/ci-route/repos.txt.
+	test("ci-route starts the build; jobs read the runner from the dispatch", async () => {
 		const raw = Bun.YAML.parse(
 			await readFile(
 				join(ROOT, "template/.github/workflows/build.yml"),
@@ -291,11 +293,9 @@ describe("template build.yml", () => {
 		expect(raw.jobs.build?.["runs-on"]).toBe(
 			"${{ inputs.runner || 'ubuntu-latest' }}",
 		);
-		const route = await readFile(
-			join(ROOT, "template/.woodpecker/build.yml"),
-			"utf8",
+		expect(existsSync(join(ROOT, "template/.woodpecker/build.yml"))).toBe(
+			false,
 		);
-		expect(route).toContain("ci-route --request build.yml");
 	});
 
 	// On the homelab fallback runner the image builds on the cluster's
