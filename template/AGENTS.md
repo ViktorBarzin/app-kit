@@ -207,10 +207,10 @@ are, except where this section says otherwise.
   Build before typecheck: `vite build` writes `src/routeTree.gen.ts`, and
   `tsc` fails on a new route file until it does. The cloud-mode tests need
   the build and the database; without them they are skipped. A run with
-  skipped tests is not done. If the browser install or a test fails with
-  `ENOSPC`, the temp directory is full: set `TMPDIR` to a directory under
-  `$HOME` (`mkdir -p ~/.cache/tmp && export TMPDIR=~/.cache/tmp`) and run it
-  again.
+  skipped tests is not done. The e2e run keeps its temp files in
+  `/dev/shm` by itself (`playwright.config.ts`); do not point `TMPDIR` at
+  `$HOME`, which puts browser profiles and traces on the devvm's shared disk.
+  If the browser install fails with `ENOSPC`, run it with `TMPDIR=/dev/shm`.
 
 <!-- cloud:begin -->
 <!-- Cloud replaces this block with this App's facts. -->

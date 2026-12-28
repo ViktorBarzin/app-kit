@@ -19,9 +19,9 @@
 			"!**/.changeset",
 			"!packages/ui/src/components/ui",
 			"!packages/ui/src/hooks/use-mobile.ts",
-			"!.specify",
-			"!.claude/skills/speckit-*",
-			"!.agents/skills/speckit-*"
+			"!**/.specify",
+			"!**/.claude/skills/speckit-*",
+			"!**/.agents/skills/speckit-*"
 		]
 	},
 	"formatter": {

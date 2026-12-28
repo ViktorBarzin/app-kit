@@ -49,9 +49,9 @@ DEV_USER=me PORT=3100 bun run dev         # http://127.0.0.1:3100, signed in as 
 (each test makes and drops its own database), then `bun run test:e2e`. The
 end-to-end tests need Playwright's browser, which a fresh home directory
 lacks; install it once with `bunx playwright install chromium-headless-shell`.
-If that install fails with `ENOSPC`, the temp directory is full: set `TMPDIR`
-to a directory under `$HOME` and run it again (AGENTS.md, "Test locally
-first").
+If that install fails with `ENOSPC`, the temp directory is full: run it with
+`TMPDIR=/dev/shm` (AGENTS.md, "Test locally first"). The test run itself keeps
+its temp files in `/dev/shm`.
 
 ## Off Cloud
 

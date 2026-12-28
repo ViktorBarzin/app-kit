@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
 
 /**
@@ -26,6 +29,23 @@ async function freePort(): Promise<number> {
 	});
 }
 
+/**
+ * Local runs keep every temp file in RAM: the profile Chromium makes on each
+ * launch, the trace recorded for every test (kept only on failure), and the
+ * specs' own scratch. On the devvm TMPDIR may point at the root disk, a
+ * 7200rpm spindle shared with etcd. One directory per checkout, so parallel
+ * worktrees never clear each other's results. Workers and browsers inherit
+ * TMPDIR from this process.
+ */
+if (!process.env.CI && existsSync("/dev/shm")) {
+	const checkout = createHash("sha1")
+		.update(process.cwd())
+		.digest("hex")
+		.slice(0, 8);
+	process.env.TMPDIR = `/dev/shm/app-e2e-${checkout}`;
+	mkdirSync(process.env.TMPDIR, { recursive: true });
+}
+
 // Workers inherit the env, so they see the ports the main process chose.
 process.env.E2E_PORT ??= String(await freePort());
 process.env.E2E_CONTROL_PORT ??= String(await freePort());
@@ -36,6 +56,9 @@ const cloudPort = Number(process.env.E2E_CLOUD_PORT);
 
 export default defineConfig({
 	testDir: "./e2e",
+	// Locally under the RAM TMPDIR set above. CI keeps test-results/, which it
+	// uploads on failure.
+	outputDir: process.env.CI ? "test-results" : `${tmpdir()}/test-results`,
 	// The specs share one mock provider session; run them one at a time.
 	workers: 1,
 	forbidOnly: Boolean(process.env.CI),
