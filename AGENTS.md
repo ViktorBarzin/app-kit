@@ -9,9 +9,10 @@ reference app the code was extracted from is `~/code/tasks`. Read
 
 ```
 packages/<name>/   one npm package each: src/, dist/ (tsc -b), README.md, CHANGELOG.md
+packages/ui/       the component library (@viktorbarzin/ui, specs/001-ui): also harness/ and test/visual/, the screenshot suite
 template/          the app template's source of truth (a workspace member); see template/AGENTS.md
 fixture/           the fixture variant of the template for Cloud's parity suite: files/ overlay + variant.ts edits
-docs/adr/          architecture decisions (ADR-0001: the default app stack; ADR-0002: log fields and telemetry)
+docs/adr/          architecture decisions (ADR-0001: the default app stack; ADR-0002: log fields and telemetry; ADR-0003: package registry; ADR-0004: component library)
 scripts/           check-public.ts, check-readmes.ts, release.ts, export-template.ts (+ tests), workflows.test.ts
 .github/workflows/ ci.yml (every push), release.yml (master)
 ```
@@ -60,6 +61,7 @@ on PATH.
 bun install && bun run build && bun run check && bun run test
 bun run typecheck                       # packages, then tests and scripts
 cd template && bun run build && bun run test && bun run test:e2e
+cd packages/ui && bun run test:visual   # screenshot suite in the pinned Playwright image; :update accepts a change
 bun scripts/check-public.ts --require-gitleaks
 bun scripts/check-readmes.ts            # README ```ts examples typecheck (after build)
 bun scripts/release.ts --dry-run        # or --plan <dir> (what CI runs), --pack-only .packs

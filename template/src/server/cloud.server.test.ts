@@ -76,7 +76,12 @@ function get(path: string, headers: Record<string, string> = {}) {
 
 /** The href of the page's "Sign in" link, or null when there is none. */
 function signInHref(html: string): string | null {
-	return /<a\b[^>]*\bhref="([^"]*)"[^>]*>Sign in<\/a>/.exec(html)?.[1] ?? null;
+	// The link's text may follow an icon: anything but another link's end.
+	return (
+		/<a\b[^>]*\bhref="([^"]*)"[^>]*>(?:(?!<\/a>)[\s\S])*Sign in<\/a>/.exec(
+			html,
+		)?.[1] ?? null
+	);
 }
 
 async function errorCode(res: Response): Promise<string> {
@@ -143,12 +148,15 @@ describe.skipIf(!ready)("the built server in cloud mode", () => {
 		expect(res.headers.get("location")).toBe("/oauth2/start?rd=%2Fadmin");
 	});
 
-	test("a signed-in visitor sees the home page with a sign-out link", async () => {
+	test("a signed-in visitor sees the home page, and a sign-out link on /account", async () => {
 		const res = await get("/", { ...GUEST, ...EDGE });
 		expect(res.status).toBe(200);
-		const html = await res.text();
-		expect(html).toContain("guest@example.com");
-		expect(html).toContain("/oauth2/sign_out?rd=%2F");
+		expect(await res.text()).toContain("guest@example.com");
+		const account = await get("/account", { ...GUEST, ...EDGE });
+		expect(account.status).toBe(200);
+		expect(await account.text()).toMatch(
+			/<a\b[^>]*href="\/oauth2\/sign_out\?rd=%2F"[^>]*>Sign out<\/a>/,
+		);
 	});
 
 	test("the pending and access-request pages redirect away", async () => {

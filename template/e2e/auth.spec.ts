@@ -81,10 +81,10 @@ test("a non-member waits on /pending until an admin approves", async ({
 		boss.getByTestId("access-request").filter({ hasText: "asker@example.com" }),
 	).toHaveCount(0);
 
+	// Approved: "Check again" takes them home, inside the App shell.
 	await asker.getByRole("button", { name: "Check again" }).click();
-	await expect(asker.getByTestId("access-granted")).toBeVisible();
-	await asker.getByRole("link", { name: `Open ${app.displayName}` }).click();
 	await expect(asker.getByTestId("username")).toHaveText("asker@example.com");
+	await expect(asker).toHaveURL(/\/$/);
 });
 
 test("the approval page refuses a member who is not an admin", async ({

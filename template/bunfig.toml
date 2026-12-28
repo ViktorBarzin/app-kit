@@ -11,6 +11,7 @@ minimumReleaseAgeExcludes = [
 	"@viktorbarzin/auth",
 	"@viktorbarzin/realtime",
 	"@viktorbarzin/telemetry",
+	"@viktorbarzin/ui",
 ]
 
 # ADR-0003: our @viktorbarzin packages come from Forgejo's npm registry, the

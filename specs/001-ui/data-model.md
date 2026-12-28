@@ -4,7 +4,7 @@ The library holds no server data. These are the shapes an app passes in or the b
 
 ## Theme
 
-- Light set on `:root`, dark set on `[data-theme="dark"]` and on `:root` under
+- Light set on `:root`, dark set on `:root[data-theme="dark"]` and on `:root` under
   `prefers-color-scheme: dark` when `data-theme` is unset.
 - Tokens: shadcn's full set (`background`, `foreground`, `card`, `card-foreground`, `popover`,
   `popover-foreground`, `primary`, `primary-foreground`, `secondary`, `secondary-foreground`,

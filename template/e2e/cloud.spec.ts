@@ -72,6 +72,7 @@ test("sign-out goes through the edge and signs the visitor out", async ({
 	const page = await visitAs(browser, "leaver@example.com");
 	await expect(page.getByTestId("username")).toHaveText("leaver");
 	await call("/login-as", { email: null });
+	await page.getByRole("link", { name: "Account" }).click();
 	await page.getByRole("link", { name: "Sign out" }).click();
 	// Back on the home page, signed out: it offers sign-in again.
 	await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(

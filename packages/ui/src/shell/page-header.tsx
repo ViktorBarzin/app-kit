@@ -1,0 +1,37 @@
+import type { ReactNode } from "react";
+import { cn } from "../lib/utils.js";
+
+/** The top of a page: its title, an optional line of text and actions. */
+export function PageHeader({
+	title,
+	description,
+	actions,
+	className,
+}: {
+	title: ReactNode;
+	description?: ReactNode;
+	actions?: ReactNode;
+	className?: string;
+}) {
+	return (
+		<header
+			data-slot="page-header"
+			className={cn(
+				"flex flex-wrap items-start justify-between gap-4 px-4 pt-4 pb-2 md:px-6 md:pt-6",
+				className,
+			)}
+		>
+			<div className="min-w-0 flex-1">
+				<h1 className="font-heading text-2xl font-semibold tracking-tight">
+					{title}
+				</h1>
+				{description ? (
+					<p className="mt-1 text-sm text-muted-foreground">{description}</p>
+				) : null}
+			</div>
+			{actions ? (
+				<div className="flex flex-wrap items-center gap-2">{actions}</div>
+			) : null}
+		</header>
+	);
+}

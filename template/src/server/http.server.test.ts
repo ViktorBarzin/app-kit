@@ -87,7 +87,12 @@ function get(
 
 /** The href of the page's "Sign in" link, or null when there is none. */
 function signInHref(html: string): string | null {
-	return /<a\b[^>]*\bhref="([^"]*)"[^>]*>Sign in<\/a>/.exec(html)?.[1] ?? null;
+	// The link's text may follow an icon: anything but another link's end.
+	return (
+		/<a\b[^>]*\bhref="([^"]*)"[^>]*>(?:(?!<\/a>)[\s\S])*Sign in<\/a>/.exec(
+			html,
+		)?.[1] ?? null
+	);
 }
 
 describe.skipIf(!ready)("the built server", () => {

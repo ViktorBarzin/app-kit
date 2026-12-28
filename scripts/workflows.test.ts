@@ -7,7 +7,9 @@
  *   runs in the `npm-publish` environment and it installs and runs no
  *   dependency code;
  * - only the template's image build can write packages, and the step holding
- *   FORGEJO_GIT_TOKEN downloads nothing.
+ *   FORGEJO_GIT_TOKEN downloads nothing;
+ * - CI runs the template's checks (ui-guard included) and the component
+ *   library's screenshot suite in a digest-pinned Playwright image.
  */
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -69,6 +71,63 @@ describe.each(GITHUB_WORKFLOWS)("%s", (path) => {
 				if (/curl[^\n]*releases\/download/.test(run))
 					expect(run).toContain("sha256sum -c");
 			}
+	});
+});
+
+interface WorkingStep extends Step {
+	"working-directory"?: string;
+}
+
+describe("ci.yml", () => {
+	const runsIn = (job: Job, cmd: string, dir: string) =>
+		(job.steps as WorkingStep[]).findIndex(
+			(s) => (s.run ?? "").trim() === cmd && s["working-directory"] === dir,
+		);
+
+	test("the template's check runs ui-guard (guard.no-local-copies, guard.no-raw-colours)", async () => {
+		const ci = (await workflow(".github/workflows/ci.yml")).jobs.ci as Job;
+		expect(runsIn(ci, "bun run check", "template")).toBeGreaterThan(
+			runsIn(ci, "bun run build", "template"),
+		);
+		const template = JSON.parse(
+			await readFile(join(ROOT, "template/package.json"), "utf8"),
+		) as { scripts: Record<string, string> };
+		expect(template.scripts.check).toContain("ui-guard");
+	});
+
+	test("library.visual-checks: the visual job runs the screenshot suite after the build", async () => {
+		const visual = (await workflow(".github/workflows/ci.yml")).jobs
+			.visual as Job;
+		const build = visual.steps.findIndex(
+			(s) => (s.run ?? "").trim() === "bun run build",
+		);
+		const shots = runsIn(visual, "bun run test:visual", "packages/ui");
+		expect(build).toBeGreaterThanOrEqual(0);
+		expect(shots).toBeGreaterThan(build);
+		const upload = visual.steps.find((s) =>
+			s.uses?.startsWith("actions/upload-artifact@"),
+		);
+		expect(upload?.if).toBe("failure()");
+		expect(String(upload?.with?.path)).toBe("packages/ui/test-results/visual/");
+	});
+
+	// harness/visual.ts runs the suite in this image, on the runner and on a
+	// laptop; its tag must be the installed @playwright/test.
+	test("the screenshot image is pinned to a digest and matches @playwright/test", async () => {
+		const wrapper = await readFile(
+			join(ROOT, "packages/ui/harness/visual.ts"),
+			"utf8",
+		);
+		const image = /"(mcr\.microsoft\.com\/playwright:[^"]+)"/.exec(
+			wrapper,
+		)?.[1];
+		expect(image).toMatch(/:v\d+\.\d+\.\d+-noble@sha256:[0-9a-f]{64}$/);
+		const ui = JSON.parse(
+			await readFile(join(ROOT, "packages/ui/package.json"), "utf8"),
+		) as { devDependencies: Record<string, string> };
+		const version = ui.devDependencies["@playwright/test"];
+		expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(image).toContain(`:v${version}-noble@`);
 	});
 });
 

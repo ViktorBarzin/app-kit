@@ -474,7 +474,8 @@ flowchart TD
 | Layer | What we use |
 |---|---|
 | Language | TypeScript for the UI and the backend |
-| Framework | TanStack Start, React, shadcn/ui, TanStack Query |
+| Framework | TanStack Start, React, TanStack Query |
+| UI | `@viktorbarzin/ui`: stock shadcn components on Base UI, one theme with light and dark modes, the App shell and the Page patterns ([ADR-0004](adr/0004-component-library.md)) |
 | Runtime | Bun 1.5.0, pinned in `packageManager`. Nitro's `bun` preset builds the server |
 | Database | Drizzle with the `bun-sql` driver, on the shared CloudNativePG cluster |
 | Background work | pg-boss workers and Kubernetes CronJobs, bundled into the app image |
@@ -528,6 +529,7 @@ Forgejo's npm registry, mapped in `bunfig.toml`, and npm carries a mirror
 | `@viktorbarzin/auth` | Better Auth sign-in against Authentik, sessions, membership re-checks, request and approve, CSRF |
 | `@viktorbarzin/realtime` | the `LISTEN` connection, the SSE hub, a reconnecting browser client, a TanStack Query hook |
 | `@viktorbarzin/telemetry` | the Rybbit script, product events, Sentry init for GlitchTip |
+| `@viktorbarzin/ui` | the component library: shadcn components on Base UI, the theme, the App shell, the Page patterns, `ui-guard` |
 
 The packages do not depend on TanStack Start. They take a `Request` and return
 a `Response` or data, and the app wires them into its middleware and routes.
@@ -590,6 +592,11 @@ each test creates and drops its own database, then `bun run test:e2e`.
 - Only `src/server/env.server.ts` reads `process.env`.
 - Query keys come from `src/lib/query-keys.ts`. Biome has no TanStack Query
   lint, so a hand-typed key that doesn't match never gets invalidated.
+- Pages use `@viktorbarzin/ui`: the App shell in `__root.tsx`, the Page
+  patterns and the stock components. An app writes components only for its
+  own domain and changes its look only through theme variables in
+  `src/theme.css`; `bun run check` runs `ui-guard`, which fails on a copied
+  library component or a fixed colour.
 
 ## Database
 

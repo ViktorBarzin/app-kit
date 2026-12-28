@@ -19,6 +19,7 @@ diagrams.
 | [`@viktorbarzin/auth`](packages/auth) | Better Auth sign-in against Authentik, sessions, membership re-checks, request and approve, CSRF checks |
 | [`@viktorbarzin/realtime`](packages/realtime) | one LISTEN connection per pod, an SSE hub, a reconnecting browser client, a TanStack Query hook |
 | [`@viktorbarzin/telemetry`](packages/telemetry) | the Rybbit script, Segment clients (browser and server) pointed at the app's own ingest path, Sentry init, event-name and property checks |
+| [`@viktorbarzin/ui`](packages/ui) | the component library ([specs/001-ui](specs/001-ui/spec.md)): stock shadcn components on Base UI, the theme with light and dark modes, the App shell, the Page patterns, and `ui-guard` for app checks |
 
 [`template/`](template) is the source of truth for the app template. It is a
 workspace member that uses the packages through `workspace:^`, so a package
@@ -42,6 +43,7 @@ bun run build                  # tsc -b: packages/*/dist
 bun run check                  # biome (packages, scripts, template)
 bun run test                   # packages and scripts
 cd template && bun run build && bun run test && bun run test:e2e
+cd packages/ui && bun run test:visual   # screenshots of the Page patterns, in Docker
 ```
 
 The database, LISTEN and HTTP tests run when `TEST_DATABASE_URL` points at a
@@ -94,7 +96,7 @@ scope in `bunfig.toml`:
 To publish by hand, for example when CI is down: build and pack from a clean
 checkout of master (`bun install && bun run build && bun scripts/release.ts --pack-only .packs`),
 then for each tarball in release order (log, runtime, metrics, oidc-token,
-auth, pg, realtime, telemetry) run
+auth, pg, realtime, telemetry, ui) run
 `npm publish .packs/<tarball> --provenance=false --registry https://forgejo.viktorbarzin.me/api/packages/viktor/npm/`
 with a Forgejo token that has `write:package` in `.npmrc`.
 
@@ -118,7 +120,10 @@ create a new token on npmjs.com, then update Vault and the secret:
 
 Trusted publishing needs each package to exist on npm before a trusted
 publisher can be added to it, so the first npm version of a new package is
-published by hand once, with Viktor's security key.
+published by hand once, with Viktor's security key. Until then
+`publish-npm` fails for that package while the others publish, and Forgejo,
+where the apps install from, has every version. `@viktorbarzin/ui` (0.1.0)
+is such a package.
 
 1. The free npm organisation `viktorbarzin` exists on npmjs.com.
 2. Publish the first version of a new package by hand:

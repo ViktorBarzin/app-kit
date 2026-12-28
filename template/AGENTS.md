@@ -261,6 +261,35 @@ App, anyone with a homelab account. Keep family-only data in a private App.
 
 Run the full line in "Test locally first" before the push.
 
+## Pages and components come from `@viktorbarzin/ui`
+
+The look is shared: `@viktorbarzin/ui` holds the stock shadcn components (on
+Base UI), the theme with light and dark modes, the App shell and the Page
+patterns (dashboard, list and detail, settings, sign-in, waiting, empty,
+not found). Its README lists every export.
+
+- **Library first.** Build a page from a Page pattern and the library's
+  components. `__root.tsx` wraps members' pages in `AppShell`; add a page to
+  the navigation in `navItems` there. Links into the app go through
+  `AppLink` (`src/components/app-link.tsx`), the router's Link in the shape
+  the library takes.
+- **Own components only for the domain.** Write a component in
+  `src/components/` when the library has nothing like it (a recipe card, a
+  map). Never copy a library component to change it: a missing component or
+  a fix belongs in the library, in app-stack.
+- **Overrides only through the theme.** To change colours, the font or the
+  corner radius, set the theme's variables in `src/theme.css`, which
+  `styles.css` imports after the library's theme; its comment shows the
+  light and dark blocks. It is the one file where colour values are
+  allowed. Markup uses theme colours (`bg-primary`,
+  `text-muted-foreground`), never `bg-red-500` or `#fff`.
+- `bun run check` runs `ui-guard` after Biome. It fails on a local copy of a
+  library component and on a fixed colour, and names the file and line.
+- The colour mode (light, dark or the device's) is the library's: the
+  inline script in `__root.tsx` applies the stored choice before the first
+  paint, and `ModeSwitch` on `/account` changes it. `AppShell` renders the
+  one `Toaster`; call `toast()` from `@viktorbarzin/ui`.
+
 ## Load the TanStack skills before you write Start or Router code
 
 TanStack ships agent skills inside its npm packages (TanStack Intent), written
@@ -331,6 +360,7 @@ calling it done.
 | `@viktorbarzin/auth` | Better Auth sign-in, sessions, membership re-checks, request + approve, CSRF; cloud mode (`createCloudAuth`) | `auth.server.ts`, `routes/api/auth/*`, `start.ts` |
 | `@viktorbarzin/realtime` | LISTEN/NOTIFY, the SSE hub, the browser client, the query-invalidation hook | `realtime.server.ts`, `routes/api/events.ts`, `routes/index.tsx` |
 | `@viktorbarzin/telemetry` | the Rybbit script (pageviews, replay), product events, Sentry init | `components/telemetry.tsx`, `routes/__root.tsx`, `nitro-plugin.server.ts` |
+| `@viktorbarzin/ui` | the components, the theme and colour mode, the App shell, the Page patterns, `ui-guard` | `styles.css`, `routes/__root.tsx`, every page, `bun run check` |
 
 Only `src/server/env.server.ts` reads `process.env`. It maps the Terraform
 app module's env contract, or Cloud's `CLOUD_*` contract, onto the package

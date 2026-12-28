@@ -13,6 +13,15 @@ the agent and code conventions; its "On Cloud" section covers working on
 this app there, and "Test locally first" lists the checks to run before a
 push.
 
+## Look and feel
+
+Pages are built from `@viktorbarzin/ui`, the shared component library: its
+App shell, Page patterns and components, with light and dark modes. Use the
+library first, write components of your own only for the app's domain, and
+change the look only through theme variables in `src/theme.css`.
+AGENTS.md, "Pages and components come from `@viktorbarzin/ui`", has the
+rules; `bun run check` enforces them.
+
 ## Requirements
 
 Bun 1.4.3 or newer (`packageManager` in `package.json`). On the devvm,

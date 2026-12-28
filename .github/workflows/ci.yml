@@ -59,6 +59,10 @@ jobs:
       # The template, against the packages as they are in this commit.
       - run: bun run build
         working-directory: template
+      # Biome and ui-guard: no local copies of library components, no fixed
+      # colours (specs/001-ui, guard.*).
+      - run: bun run check
+        working-directory: template
       - run: bun run typecheck
         working-directory: template
       - run: bun run test
@@ -72,4 +76,26 @@ jobs:
         with:
           name: playwright-traces
           path: template/test-results/
+          retention-days: 7
+
+  # library.visual-checks: screenshots of every Page pattern at 1280 and 390
+  # px, light and dark, against the baselines in packages/ui. The suite runs
+  # in the Playwright image that harness/visual.ts pins by digest, so the
+  # runner draws the same pixels as a laptop. A failure uploads the diffs.
+  visual:
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run test:visual
+        working-directory: packages/ui
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: visual-diffs
+          path: packages/ui/test-results/visual/
           retention-days: 7
