@@ -44,8 +44,9 @@ one-way push mirror where Actions run; never commit there.
   plus a `workspace:^` dev dependency, so an app has one copy of each. When
   a package's minor version moves while it is 0.x, raise the peer ranges that
   name it.
-- ESM only, `exports` with `types` and `default` per subpath, `files: ["dist"]`,
-  `engines.bun >= 1.4.3`, `publishConfig.provenance`, and a `repository`
+- ESM only, `exports` with `types` and `default` per subpath, `files: ["dist"]`
+  (plus `bin` for a command: its launcher is committed so a fresh workspace
+  install links it before the build), `engines.bun >= 1.4.3`, `publishConfig.provenance`, and a `repository`
   field with `directory` (npm provenance checks it).
 - Test-first for behaviour. Port a test from tasks when the code came from
   there; add one for every new config input.
