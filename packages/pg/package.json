@@ -1,6 +1,6 @@
 {
 	"name": "@viktorbarzin/pg",
-	"version": "1.2.0",
+	"version": "1.3.0",
 	"description": "Drizzle on Bun SQL: a small pool that re-reads a rotated password file, migrations under an advisory lock, a migrate CLI and throwaway test databases.",
 	"license": "MIT",
 	"type": "module",
@@ -25,10 +25,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ViktorBarzin/app-kit.git",
+		"url": "git+https://github.com/ViktorBarzin/app-stack.git",
 		"directory": "packages/pg"
 	},
-	"homepage": "https://github.com/ViktorBarzin/app-kit/tree/master/packages/pg#readme",
+	"homepage": "https://github.com/ViktorBarzin/app-stack/tree/master/packages/pg#readme",
 	"publishConfig": {
 		"access": "public",
 		"provenance": true

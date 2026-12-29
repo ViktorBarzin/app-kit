@@ -1,0 +1,3 @@
+/* What an app's stylesheet does: Tailwind, then the library's theme. */
+@import "tailwindcss";
+@import "@viktorbarzin/ui/theme.css";

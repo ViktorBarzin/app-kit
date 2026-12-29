@@ -470,7 +470,7 @@ export const Route = createFileRoute("/api/files")({
 
 A plain HTML form posts `multipart/form-data`; Bun's `request.formData()`
 reads the whole body into memory first. The fixture App's `/upload`
-(app-kit `fixture/files/src/fixture/upload.ts`) streams the form's file
+(app-stack `fixture/files/src/fixture/upload.ts`) streams the form's file
 part with `@fastify/busboy` instead.
 
 ## The template and the infra path
@@ -500,15 +500,16 @@ flowchart TD
 | Layer | What we use |
 |---|---|
 | Language | TypeScript for the UI and the backend |
-| Framework | TanStack Start, React, shadcn/ui, TanStack Query |
-| Runtime | Bun 1.4.3, pinned in `packageManager`. Nitro's `bun` preset builds the server |
+| Framework | TanStack Start, React, TanStack Query |
+| UI | `@viktorbarzin/ui`: stock shadcn components on Base UI, one theme with light and dark modes, the App shell and the Page patterns ([ADR-0004](adr/0004-component-library.md)) |
+| Runtime | Bun 1.5.0, pinned in `packageManager`. Nitro's `bun` preset builds the server |
 | Database | Drizzle with the `bun-sql` driver, on the shared CloudNativePG cluster |
 | Background work | pg-boss workers and Kubernetes CronJobs, bundled into the app image |
 | Accounts | Authentik, through OIDC. Better Auth keeps the sessions in the app's database |
 | Realtime | Postgres `LISTEN`/`NOTIFY`, relayed to the browser over Server-Sent Events |
 | Tests | `bun test` with happy-dom and Testing Library, Playwright for end-to-end |
 | Lint and format | Biome |
-| Image | built on `oven/bun:1.4.3`, runs on `oven/bun:1.4.3-distroless` as user `10001` |
+| Image | built on `oven/bun:1.5.0`, runs on `oven/bun:1.5.0-distroless` as user `10001` |
 | Build | GitHub Actions, started by Woodpecker on GitHub's runners, or on the homelab's when the private minutes are used up; image pushed to ghcr.io |
 | Deploy | Woodpecker sets the image tag. Terraform owns everything else |
 
@@ -524,8 +525,8 @@ collaborative app that needs no SQL access.
 
 | Piece | Where |
 |---|---|
-| Shared packages and the template source | [`viktor/app-kit`](https://forgejo.viktorbarzin.me/viktor/app-kit) |
-| Template that new apps are created from | `viktor/app-template`, generated from `app-kit/template` |
+| Shared packages and the template source | [`viktor/app-stack`](https://forgejo.viktorbarzin.me/viktor/app-stack) |
+| Template that new apps are created from | `viktor/app-template`, generated from `app-stack/template` |
 | Kubernetes, Authentik and ingress for one app | infra `modules/kubernetes/tanstack_app` |
 | Database and password rotation | infra `stacks/dbaas` and `stacks/vault`, one map entry each |
 
@@ -534,7 +535,7 @@ CI runs.
 
 ```mermaid
 flowchart TD
-  K["app-kit: packages and the template source"] -->|export| T["app-template"]
+  K["app-stack: packages and the template source"] -->|export| T["app-template"]
   T -->|use template, rename| A[new app repo]
   A --> M["tanstack_app module"]
   M --> D["dbaas and vault maps"]
@@ -554,6 +555,7 @@ Forgejo's npm registry, mapped in `bunfig.toml`, and npm carries a mirror
 | `@viktorbarzin/auth` | Better Auth sign-in against Authentik, sessions, membership re-checks, request and approve, CSRF |
 | `@viktorbarzin/realtime` | the `LISTEN` connection, the SSE hub, a reconnecting browser client, a TanStack Query hook |
 | `@viktorbarzin/telemetry` | the Rybbit script, product events, Sentry init for GlitchTip |
+| `@viktorbarzin/ui` | the component library: shadcn components on Base UI, the theme, the App shell, the Page patterns, `ui-guard` |
 
 The packages do not depend on TanStack Start. They take a `Request` and return
 a `Response` or data, and the app wires them into its middleware and routes.
@@ -616,6 +618,11 @@ each test creates and drops its own database, then `bun run test:e2e`.
 - Only `src/server/env.server.ts` reads `process.env`.
 - Query keys come from `src/lib/query-keys.ts`. Biome has no TanStack Query
   lint, so a hand-typed key that doesn't match never gets invalidated.
+- Pages use `@viktorbarzin/ui`: the App shell in `__root.tsx`, the Page
+  patterns and the stock components. An app writes components only for its
+  own domain and changes its look only through theme variables in
+  `src/theme.css`; `bun run check` runs `ui-guard`, which fails on a copied
+  library component or a fixed colour.
 
 ## Database
 
@@ -625,8 +632,9 @@ No app runs its own database pod.
 - **Connections.** Each pod uses 5: a pool of 4 and 1 `LISTEN` connection
   (on Cloud, a pool of `CLOUD_DATABASE_POOL_SIZE`; see "Running on Cloud").
   The `migrate` init container uses 1 more while it runs. A CronJob uses at
-  most 2. The primary allows 300 in total, so more replicas need a check of
-  the budget first.
+  most 2. A pool connection idle for 30 s closes (`POOL_IDLE_TIMEOUT_S`), so
+  a quiet pod holds only its `LISTEN` connection. The primary allows 400 in
+  total, so more replicas need a check of the budget first.
 - **Migrations.** `bun run db:generate` writes them to `drizzle/`. The
   `migrate` init container applies them from the same image, under
   `pg_advisory_lock`. Keep them additive: expand in one release and contract
@@ -782,8 +790,9 @@ This is the infra path. On Cloud, Cloud builds each push and rolls it out
 ```mermaid
 flowchart TD
   P[push to master on Forgejo] --> GH[GitHub mirror]
-  GH --> R0["Woodpecker build.yml: ci-route<br/>GitHub runners, or homelab runners<br/>when the private minutes are out"]
-  R0 --> T["GitHub Actions build.yml: Biome, typecheck"]
+  P -- "Forgejo webhook" --> R0["infra ci-route, for the repos in its repos.txt:<br/>GitHub runners, or homelab runners<br/>when the private minutes are out"]
+  GH -- "has the commit" --> R0
+  R0 -- "workflow_dispatch" --> T["GitHub Actions build.yml: Biome, typecheck"]
   T --> I["image build, pushed to ghcr.io<br/>tagged with the commit SHA and latest"]
   I -- "Woodpecker API, manual event with IMAGE_TAG" --> W[Woodpecker deploy.yml]
   W -- "kubectl set image" --> D[Deployment]

@@ -12,6 +12,7 @@ minimumReleaseAgeExcludes = [
 	"@viktorbarzin/auth",
 	"@viktorbarzin/realtime",
 	"@viktorbarzin/telemetry",
+	"@viktorbarzin/ui",
 ]
 
 [test]

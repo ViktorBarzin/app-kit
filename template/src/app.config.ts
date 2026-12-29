@@ -14,7 +14,7 @@ export const app = {
 	/** How often lists refetch while realtime is off (a connection budget of 1, e.g. Cloud's nano). */
 	pollMs: 10_000,
 	/**
-	 * Telemetry (app-kit ADR-0002, infra ADR-0041): pageviews, replay and
+	 * Telemetry (app-stack ADR-0002, infra ADR-0041): pageviews, replay and
 	 * product events go to Rybbit, errors to GlitchTip. On by default for new
 	 * apps; set `enabled: false` here, or TELEMETRY=off in the environment,
 	 * to opt out.

@@ -2,7 +2,7 @@
 	"name": "starter",
 	"private": true,
 	"type": "module",
-	"packageManager": "bun@1.4.3",
+	"packageManager": "bun@1.5.0",
 	"imports": {
 		"#/*": "./src/*"
 	},
@@ -15,7 +15,7 @@
 		"test": "NODE_ENV=test bun test ./src ./scripts",
 		"test:e2e": "playwright test",
 		"typecheck": "tsc --noEmit",
-		"check": "biome check",
+		"check": "biome check && ui-guard",
 		"format": "biome check --write",
 		"db:generate": "drizzle-kit generate",
 		"db:studio": "drizzle-kit studio",
@@ -40,18 +40,15 @@
 		"@viktorbarzin/realtime": "workspace:^",
 		"@viktorbarzin/runtime": "workspace:^",
 		"@viktorbarzin/telemetry": "workspace:^",
+		"@viktorbarzin/ui": "workspace:^",
 		"better-auth": "1.7.7",
-		"class-variance-authority": "^0.7.1",
-		"clsx": "^2.1.1",
 		"drizzle-orm": "^0.45.4",
+		"lucide-react": "^1.96.0",
 		"nitro": "3.0.260610-beta",
 		"prom-client": "^15.1.3",
-		"radix-ui": "^1.8.1",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
-		"tailwind-merge": "^3.0.2",
 		"tailwindcss": "^4.1.18",
-		"tw-animate-css": "^1.3.6",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {

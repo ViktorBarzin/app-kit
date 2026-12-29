@@ -1,0 +1,5 @@
+# `bun test` from packages/ui reads this file, not the root one. The ui tests
+# run in their own process (the root `test` script), so happy-dom's window and
+# globals never reach the server packages' tests.
+[test]
+preload = ["../../scripts/test-preload.ts", "./src/testdata/dom.ts"]

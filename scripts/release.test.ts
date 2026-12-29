@@ -118,7 +118,7 @@ describe("the release plan file", () => {
 });
 
 describe("the workspace", () => {
-	test("lists the eight packages with their internal dependencies", async () => {
+	test("lists the nine packages with their internal dependencies", async () => {
 		const packages = await listPackages();
 		expect(packages.map((p) => p.name).sort()).toEqual([
 			"@viktorbarzin/auth",
@@ -129,6 +129,7 @@ describe("the workspace", () => {
 			"@viktorbarzin/realtime",
 			"@viktorbarzin/runtime",
 			"@viktorbarzin/telemetry",
+			"@viktorbarzin/ui",
 		]);
 		expect(
 			packages.find((p) => p.name === "@viktorbarzin/runtime")?.internalDeps,

@@ -1,4 +1,4 @@
-# app-kit
+# app-stack
 
 Shared `@viktorbarzin/*` packages and the app template for the default app
 stack ([ADR-0001](docs/adr/0001-default-app-stack.md)). The
@@ -9,14 +9,15 @@ reference app the code was extracted from is `~/code/tasks`. Read
 
 ```
 packages/<name>/   one npm package each: src/, dist/ (tsc -b), README.md, CHANGELOG.md
+packages/ui/       the component library (@viktorbarzin/ui, specs/001-ui): also harness/ and test/visual/, the screenshot suite
 template/          the app template's source of truth (a workspace member); see template/AGENTS.md
 fixture/           the fixture variant of the template for Cloud's parity suite: files/ overlay + variant.ts edits
-docs/adr/          architecture decisions (ADR-0001: the default app stack; ADR-0002: log fields and telemetry)
+docs/adr/          architecture decisions (ADR-0001: the default app stack; ADR-0002: log fields and telemetry; ADR-0003: package registry; ADR-0004: component library)
 scripts/           check-public.ts, check-readmes.ts, release.ts, export-template.ts (+ tests), workflows.test.ts
 .github/workflows/ ci.yml (every push), release.yml (master)
 ```
 
-Canonical repo: Forgejo `viktor/app-kit`. GitHub `ViktorBarzin/app-kit` is a
+Canonical repo: Forgejo `viktor/app-stack`. GitHub `ViktorBarzin/app-stack` is a
 one-way push mirror where Actions run; never commit there.
 
 ## Rules for the packages
@@ -43,8 +44,9 @@ one-way push mirror where Actions run; never commit there.
   plus a `workspace:^` dev dependency, so an app has one copy of each. When
   a package's minor version moves while it is 0.x, raise the peer ranges that
   name it.
-- ESM only, `exports` with `types` and `default` per subpath, `files: ["dist"]`,
-  `engines.bun >= 1.4.3`, `publishConfig.provenance`, and a `repository`
+- ESM only, `exports` with `types` and `default` per subpath, `files: ["dist"]`
+  (plus `bin` for a command: its launcher is committed so a fresh workspace
+  install links it before the build), `engines.bun >= 1.4.3`, `publishConfig.provenance`, and a `repository`
   field with `directory` (npm provenance checks it).
 - Test-first for behaviour. Port a test from tasks when the code came from
   there; add one for every new config input.
@@ -53,13 +55,14 @@ one-way push mirror where Actions run; never commit there.
 
 ## Commands
 
-Use `/usr/local/bin/bun` (1.4.3); `~/.bun/bin/bun` is older and may come first
+Use `/usr/local/bin/bun` (1.5.0); `~/.bun/bin/bun` is older and may come first
 on PATH.
 
 ```sh
 bun install && bun run build && bun run check && bun run test
 bun run typecheck                       # packages, then tests and scripts
 cd template && bun run build && bun run test && bun run test:e2e
+cd packages/ui && bun run test:visual   # screenshot suite in the pinned Playwright image; :update accepts a change
 bun scripts/check-public.ts --require-gitleaks
 bun scripts/check-readmes.ts            # README ```ts examples typecheck (after build)
 bun scripts/release.ts --dry-run        # or --plan <dir> (what CI runs), --pack-only .packs

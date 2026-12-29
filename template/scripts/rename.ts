@@ -12,7 +12,7 @@
  * It runs once: afterwards it deletes itself, its test and the `rename`
  * npm script, so the new app's own test run does not re-run it. It imports
  * only node built-ins and src/lib, so it works before `bun install`.
- * scripts/rename.test.ts (in app-kit) checks that nothing is left.
+ * scripts/rename.test.ts (in app-stack) checks that nothing is left.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";

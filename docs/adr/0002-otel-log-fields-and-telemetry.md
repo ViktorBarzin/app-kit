@@ -75,7 +75,7 @@ and lets a later move to an OpenTelemetry collector keep the same names.
   (runtime, metrics, pg, oidc-token, auth, realtime) to 1.0.0 as well when
   the release is versioned.
 - Loki queries, dashboards and tests that read `ts`, `level`, `logger`,
-  `msg` or `exc` need the new keys. App-kit's own tests moved in the same
+  `msg` or `exc` need the new keys. App-stack's own tests moved in the same
   change.
 - Lines move from stderr to stdout. Alloy collects both, so collection does
   not change.

@@ -81,10 +81,10 @@ test("a non-member waits on /pending until an admin approves", async ({
 		boss.getByTestId("access-request").filter({ hasText: "asker@example.com" }),
 	).toHaveCount(0);
 
+	// Approved: "Check again" takes them home, inside the App shell.
 	await asker.getByRole("button", { name: "Check again" }).click();
-	await expect(asker.getByTestId("access-granted")).toBeVisible();
-	await asker.getByRole("link", { name: `Open ${app.displayName}` }).click();
 	await expect(asker.getByTestId("username")).toHaveText("asker@example.com");
+	await expect(asker).toHaveURL(/\/$/);
 });
 
 test("the approval page refuses a member who is not an admin", async ({
@@ -97,4 +97,36 @@ test("the approval page refuses a member who is not an admin", async ({
 		"/admin/requests",
 	);
 	await expect(page.getByRole("alert")).toContainText("admins only");
+});
+
+test.describe("a browser in another zone and language than the server", () => {
+	test.use({ timezoneId: "Pacific/Kiritimati", locale: "de-DE" });
+
+	test("/pending and /admin/requests hydrate the request time without a mismatch", async ({
+		browser,
+	}) => {
+		await addUser("zone@example.com", []);
+		const asker = await signedInPage(browser, "zone@example.com");
+		await expect(asker).toHaveURL(/\/pending$/);
+		const askerErrors = collectErrors(asker);
+		await asker.reload();
+		await expect(asker.getByTestId("access-pending")).toBeVisible();
+		await asker.waitForLoadState("networkidle");
+
+		await addUser("zoneboss@example.com", [app.adminsGroup]);
+		const boss = await signedInPage(browser, "zoneboss@example.com", "/");
+		const bossErrors = collectErrors(boss);
+		await boss.goto("/admin/requests");
+		await expect(
+			boss
+				.getByTestId("access-request")
+				.filter({ hasText: "zone@example.com" }),
+		).toBeVisible();
+		await boss.waitForLoadState("networkidle");
+
+		expect({ askerErrors, bossErrors }).toEqual({
+			askerErrors: [],
+			bossErrors: [],
+		});
+	});
 });

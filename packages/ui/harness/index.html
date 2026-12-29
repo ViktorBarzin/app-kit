@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>@viktorbarzin/ui harness</title>
+		<!-- The colour mode before first paint, as colorModeScript does in an app; here from ?theme=. -->
+		<script>
+			(() => {
+				var t = new URLSearchParams(location.search).get("theme");
+				if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+			})();
+		</script>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script type="module" src="/src/main.tsx"></script>
+	</body>
+</html>

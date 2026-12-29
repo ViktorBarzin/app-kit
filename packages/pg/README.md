@@ -5,7 +5,8 @@ Drizzle on Bun's built-in SQL client for an app on a shared Postgres:
 - a pool of at most 4 by default (`APP_POOL_MAX`; with the realtime LISTEN
   connection, 5 per pod), or the size you pass, that reads the password from
   a mounted file on every new connection, so a rotated password does not
-  break new connections;
+  break new connections, and closes a connection idle for 30 s
+  (`POOL_IDLE_TIMEOUT_S`), so a quiet pod gives its connections back;
 - the per-pod connection budget for a role with a connection limit: half the
   limit (a rollout overlaps two pods), and realtime only when that leaves at
   least 2;
@@ -54,12 +55,12 @@ export const realtimeOn = budget.realtime;
 | Export | |
 |---|---|
 | `pgSettingsFromEnv(env?)` | `DATABASE_URL` (required) and `DATABASE_PASSWORD_FILE` |
-| `createSqlClient(settings, { max?, idleTimeout? })` | a Bun `SQL` client; idle connections kept by default |
-| `createPool({ settings, schema, key?, max? })` | lazy, once per process: `getDb()`, `getClient()`, `close()`; `max` (a number or a function, default `APP_POOL_MAX`) is read when the pool opens |
+| `createSqlClient(settings, { max?, idleTimeout? })` | a Bun `SQL` client; a connection idle for `idleTimeout` seconds closes (default `POOL_IDLE_TIMEOUT_S`, 30); `0` keeps it open, as a realtime LISTEN client needs |
+| `createPool({ settings, schema, key?, max?, idleTimeout? })` | lazy, once per process: `getDb()`, `getClient()`, `close()`; `max` (a number or a function, default `APP_POOL_MAX`) is read when the pool opens; `idleTimeout` as for `createSqlClient` |
 | `connectionBudget(limit)` | `{ perPod, poolMax, realtime }`: `floor(limit / 2)` per pod, realtime when that is at least 2; `null` gives the default 4 + 1; a limit under 2 throws |
 | `connectionBudgetFromEnv(env?)` | the same for `CLOUD_DATABASE_CONNECTION_LIMIT` (unset: no limit; not a whole number: throws) |
 | `migrationLockKey(appName)` | the first 8 bytes of sha256(`migrate:<app>`) as a signed int64 |
-| `runMigrations(client, opts)` | `{ applied }`; the client must have `max: 1`; `beforeMigrate` runs under the lock |
+| `runMigrations(client, opts)` | `{ applied }`; the client must have `max: 1` (and `idleTimeout: 0` keeps the lock's session through a pause); `beforeMigrate` runs under the lock |
 | `runMigrateCli({ lockKey, beforeMigrate?, env? })` | reads `DATABASE_URL`, `DATABASE_PASSWORD_FILE`, `MIGRATIONS_DIR` (default `./drizzle`); returns the exit code |
 | `@viktorbarzin/pg/testing`: `createTestDatabase`, `migratedTestDatabase` | a randomly named database on `adminUrl`, dropped by `drop()` |
 

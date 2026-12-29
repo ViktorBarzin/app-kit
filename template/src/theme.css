@@ -1,0 +1,14 @@
+/*
+ * The app's theme overrides, empty by default: the library's neutral theme
+ * and Geist font. Set any variable from @viktorbarzin/ui/theme.css here, for
+ * example:
+ *
+ *   :root { --primary: oklch(0.55 0.2 30); --radius: 0.5rem; }
+ *   :root[data-theme="dark"] { --primary: oklch(0.7 0.15 30); }
+ *   @media (prefers-color-scheme: dark) {
+ *     :root:not([data-theme]) { --primary: oklch(0.7 0.15 30); }
+ *   }
+ *
+ * The dark values go in both dark blocks: the first is a person's dark
+ * choice, the second a dark device with no choice.
+ */

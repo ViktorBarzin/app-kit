@@ -1,6 +1,18 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import {
+	Badge,
+	buttonVariants,
+	Card,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+	cn,
+} from "@viktorbarzin/ui";
+import { PageHeader } from "@viktorbarzin/ui/shell";
 
 import { app } from "#/app.config";
+import { RouteError } from "#/components/route-error";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 
 /**
@@ -16,44 +28,63 @@ export const Route = createFileRoute("/admin/")({
 		return { status, overview: await getAdminOverview() };
 	},
 	component: AdminPage,
-	errorComponent: ({ error }) => (
-		<main className="mx-auto max-w-xl p-6">
-			<h1 className="mb-3 text-2xl font-semibold">Admin</h1>
-			<p role="alert">
-				{error instanceof Error ? error.message : String(error)}
-			</p>
-		</main>
-	),
+	errorComponent: ({ error }) => <RouteError title="Admin" error={error} />,
 });
 
 function AdminPage() {
 	const { status, overview } = Route.useLoaderData();
 	return (
-		<main
-			className="mx-auto flex max-w-xl flex-col gap-4 p-6"
+		<div
+			className="mx-auto flex w-full max-w-2xl flex-col"
 			data-testid="admin-home"
 		>
-			<h1 className="text-2xl font-semibold">Admin</h1>
-			<p className="text-muted-foreground">
-				Signed in to {app.displayName} as {overview.username}.
-			</p>
-			{status.edge ? (
-				<p data-testid="cloud-access">
-					Who may use this app is set in Cloud, with the app's access setting.
-				</p>
-			) : status.signup !== "request" ? (
-				<p data-testid="invite-access">
-					People get in when they are invited: on Cloud with{" "}
-					<code>cloud invite</code> or the App's Members tab.
-				</p>
-			) : (
-				<a className="underline" href="/admin/requests">
-					Access requests ({overview.pendingRequests ?? 0})
-				</a>
-			)}
-			<a className="text-sm underline" href="/">
-				Back to {app.displayName}
-			</a>
-		</main>
+			<PageHeader
+				title="Admin"
+				description={`Signed in to ${app.displayName} as ${overview.username}.`}
+			/>
+			<div className="flex flex-col gap-4 p-4 md:p-6">
+				{status.edge ? (
+					<Card>
+						<CardHeader>
+							<CardDescription data-testid="cloud-access">
+								Who may use this app is set in Cloud, with the app's access
+								setting.
+							</CardDescription>
+						</CardHeader>
+					</Card>
+				) : status.signup !== "request" ? (
+					<Card>
+						<CardHeader>
+							<CardDescription data-testid="invite-access">
+								People get in when they are invited: on Cloud with{" "}
+								<code>cloud invite</code> or the App's Members tab.
+							</CardDescription>
+						</CardHeader>
+					</Card>
+				) : (
+					<Card>
+						<CardHeader>
+							<CardTitle className="flex items-center gap-2">
+								Access requests
+								<Badge variant="secondary">
+									{overview.pendingRequests ?? 0}
+								</Badge>
+							</CardTitle>
+							<CardDescription>
+								People waiting to use {app.displayName}.
+							</CardDescription>
+						</CardHeader>
+						<CardFooter>
+							<Link
+								to="/admin/requests"
+								className={cn(buttonVariants(), "max-md:min-h-11")}
+							>
+								Review requests
+							</Link>
+						</CardFooter>
+					</Card>
+				)}
+			</div>
+		</div>
 	);
 }

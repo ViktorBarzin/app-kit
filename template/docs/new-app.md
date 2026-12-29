@@ -13,10 +13,10 @@ becomes `my_app`), and step 2 writes those too.
    `viktor`, named after the slug, and keep it **public**. The image is built
    on GitHub Actions and pushed to ghcr, and the package of a public repo is
    public, which the cluster pulls without credentials. A private app needs
-   three more things: `--visibility private` in step 6, its namespace in
-   infra `ghcr_private_namespaces`
+   two more things: its namespace in infra `ghcr_private_namespaces`
    (`stacks/kyverno/modules/kyverno/ghcr-credentials.tf`), and
    `image_pull_secrets = ["ghcr-credentials"]` in the module call in step 5.
+   Step 6 gives the GitHub mirror the Forgejo repo's visibility.
 
 2. **Rename.** In a clone, run `bun run rename <slug> "<Display Name>"`, then
    `bun install`. The rename needs no installed packages, so it runs before
@@ -107,7 +107,7 @@ becomes `my_app`), and step 2 writes those too.
    this repo:
 
    ```sh
-   scripts/offinfra-onboard starter --clone <path-to-clone> --visibility public \
+   scripts/offinfra-onboard starter --clone <path-to-clone> \
      --namespace starter --deploy "starter=migrate,starter" --keep-workflows
    ```
 

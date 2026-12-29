@@ -7,7 +7,7 @@
  * - copies template/ (without build output or node_modules) over a clone of
  *   viktor/app-template, deleting files the template no longer has;
  * - replaces each `workspace:^` with `^<published version>`;
- * - writes a standalone biome.json (in app-kit, template/biome.json extends
+ * - writes a standalone biome.json (in app-stack, template/biome.json extends
  *   the repo root's);
  * - `bun install` writes the template's own bun.lock (needs the versions on
  *   npm; --no-install skips it, and the export then has no bun.lock, which
@@ -271,8 +271,8 @@ async function exportInto(target: string, args: ExportArgs): Promise<void> {
 		.stdout.toString()
 		.trim();
 	const what = args.variant
-		? `Export template, ${args.variant} variant, from app-kit ${sha}`
-		: `Export template from app-kit ${sha}`;
+		? `Export template, ${args.variant} variant, from app-stack ${sha}`
+		: `Export template from app-stack ${sha}`;
 	run(["git", "commit", "-m", what], target);
 	run(["git", "push", "origin", "HEAD:master"], target);
 }

@@ -67,7 +67,7 @@ were waiting for `@viktorbarzin/telemetry` and `@viktorbarzin/log` 1.0.
   does: the first npm publish of a new package, and npm trust and settings
   changes.
 - The first Forgejo versions were published by hand on 2026-11-12, from
-  app-kit master `107816e`: log, runtime, metrics, oidc-token, auth, pg and
+  app-stack master `107816e`: log, runtime, metrics, oidc-token, auth, pg and
   realtime at 1.0.0, and telemetry at 0.2.0.
 - npm still serves 0.1.0 of the seven older packages until the mirror job
   runs.
@@ -97,4 +97,6 @@ were waiting for `@viktorbarzin/telemetry` and `@viktorbarzin/log` 1.0.
   `package not found` for every package, so no matching publisher existed.
   No release has run since, so the exchange is not yet proven in CI. The
   next release's verbose `publish-npm` log shows it. The `NPM_TOKEN`
-  fallback stays until then; it expires on 2027-02-11.
+  fallback stays until then; it expires on 2027-02-11. On 2026-12-28 the
+  repository was renamed to `ViktorBarzin/app-stack`, and the publishers
+  still name `app-kit`; re-pointing them needs Viktor's npm passkey.

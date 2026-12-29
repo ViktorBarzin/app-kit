@@ -27,10 +27,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ViktorBarzin/app-kit.git",
+		"url": "git+https://github.com/ViktorBarzin/app-stack.git",
 		"directory": "packages/realtime"
 	},
-	"homepage": "https://github.com/ViktorBarzin/app-kit/tree/master/packages/realtime#readme",
+	"homepage": "https://github.com/ViktorBarzin/app-stack/tree/master/packages/realtime#readme",
 	"publishConfig": {
 		"access": "public",
 		"provenance": true

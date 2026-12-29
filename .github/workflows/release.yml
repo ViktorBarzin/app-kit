@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.3
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run build
       # Never publish what the package tests have not passed.
@@ -126,7 +126,7 @@ jobs:
             npm publish "./release-packs/${tarball}" --provenance=false
             tag="${name}@${version}"
             git tag "$tag"
-            git push "https://viktor:${FORGEJO_GIT_TOKEN}@forgejo.viktorbarzin.me/viktor/app-kit.git" "refs/tags/${tag}"
+            git push "https://viktor:${FORGEJO_GIT_TOKEN}@forgejo.viktorbarzin.me/viktor/app-stack.git" "refs/tags/${tag}"
             echo "published ${tag} on Forgejo"
           done < release-packs/release-plan.tsv
 

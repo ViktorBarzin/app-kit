@@ -14,6 +14,11 @@ export default defineConfig({
 	resolve: { tsconfigPaths: true },
 	environments: {
 		ssr: {
+			// The component library goes to Nitro's bundle whole, as it does in
+			// an app that installs it. Linked from the workspace, Vite would
+			// inline it and leave a CommonJS require("react") inside Base UI
+			// for Node's resolver, which loads a second React at run time.
+			resolve: { external: ["@viktorbarzin/ui"] },
 			build: { rolldownOptions: { external: bunBuiltins } },
 		},
 	},
@@ -30,7 +35,7 @@ export default defineConfig({
 			],
 			rollupConfig: {
 				external: bunBuiltins,
-				// Radix ships "use client" directives, which mean nothing to a server bundle.
+				// Base UI ships "use client" directives, which mean nothing to a server bundle.
 				onwarn(
 					warning: { code?: string },
 					warn: (log: { code?: string }) => void,

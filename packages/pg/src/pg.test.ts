@@ -20,6 +20,7 @@ import {
 	createPool,
 	createSqlClient,
 	migrationLockKey,
+	POOL_IDLE_TIMEOUT_S,
 	pgSettingsFromEnv,
 	readPasswordFile,
 	runMigrateCli,
@@ -98,6 +99,25 @@ test("readPasswordFile strips one trailing newline", async () => {
 
 test("the pool budget is 4 (plus 1 LISTEN = 5 per pod)", () => {
 	expect(APP_POOL_MAX).toBe(4);
+});
+
+test("by default a connection idle for POOL_IDLE_TIMEOUT_S (30 s) closes", () => {
+	expect(POOL_IDLE_TIMEOUT_S).toBe(30);
+	const settings = {
+		url: "postgres://a@127.0.0.1:1/x",
+		passwordFile: null,
+	};
+	const pool = createPool({
+		settings: () => settings,
+		schema: {},
+		key: `test.pool.${crypto.randomUUID()}`,
+	});
+	// Bun's resolved options hold timeouts in milliseconds.
+	expect(pool.getClient().options.idleTimeout).toBe(30_000);
+	expect(createSqlClient(settings).options.idleTimeout).toBe(30_000);
+	expect(
+		createSqlClient(settings, { max: 1, idleTimeout: 0 }).options.idleTimeout,
+	).toBe(0);
 });
 
 describe("connectionBudget", () => {
@@ -381,6 +401,47 @@ describe.skipIf(!adminUrl)("pool", () => {
 			}
 		}
 	});
+
+	test.each([
+		[1, 0],
+		[0, 2],
+	] as const)(
+		"idleTimeout %d s: %d of 2 connections open after 2.5 s idle",
+		async (idleTimeout, left) => {
+			const url = await freshUrl();
+			const admin = new SQL({ url, max: 1 });
+			const pool = createPool({
+				settings: () => ({ url, passwordFile: null }),
+				schema: { notes },
+				key: `test.pool.${crypto.randomUUID()}`,
+				max: 2,
+				idleTimeout,
+			});
+			const open = async (pids: number[]) => {
+				const [row] = await admin`
+				select count(*)::int as n from pg_stat_activity
+				where pid in ${admin(pids)}`;
+				return (row as { n: number }).n;
+			};
+			try {
+				const pids = await Promise.all(
+					Array.from({ length: 4 }, async () => {
+						const [row] = await pool.getClient()`
+						select pg_backend_pid() as pid, pg_sleep(0.05)`;
+						return (row as { pid: number }).pid;
+					}),
+				);
+				const unique = [...new Set(pids)];
+				expect(await open(unique)).toBe(2);
+				await Bun.sleep(2500);
+				expect(await open(unique)).toBe(left);
+			} finally {
+				await pool.close();
+				await admin.close();
+			}
+		},
+		10_000,
+	);
 
 	test.each([0, -1, 1.5])("max %p is refused when the pool opens", (max) => {
 		const pool = createPool({

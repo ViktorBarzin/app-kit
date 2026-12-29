@@ -17,9 +17,11 @@
 			"!**/.tanstack",
 			"!**/.nitro",
 			"!**/.changeset",
-			"!.specify",
-			"!.claude/skills/speckit-*",
-			"!.agents/skills/speckit-*"
+			"!packages/ui/src/components/ui",
+			"!packages/ui/src/hooks/use-mobile.ts",
+			"!**/.specify",
+			"!**/.claude/skills/speckit-*",
+			"!**/.agents/skills/speckit-*"
 		]
 	},
 	"formatter": {
@@ -37,6 +39,11 @@
 		"enabled": true,
 		"rules": {
 			"recommended": true
+		}
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
 		}
 	},
 	"javascript": {

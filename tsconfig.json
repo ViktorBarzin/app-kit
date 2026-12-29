@@ -8,6 +8,7 @@
 		{ "path": "packages/oidc-token" },
 		{ "path": "packages/auth" },
 		{ "path": "packages/realtime" },
-		{ "path": "packages/telemetry" }
+		{ "path": "packages/telemetry" },
+		{ "path": "packages/ui" }
 	]
 }

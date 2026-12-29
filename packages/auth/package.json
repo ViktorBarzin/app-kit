@@ -29,10 +29,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ViktorBarzin/app-kit.git",
+		"url": "git+https://github.com/ViktorBarzin/app-stack.git",
 		"directory": "packages/auth"
 	},
-	"homepage": "https://github.com/ViktorBarzin/app-kit/tree/master/packages/auth#readme",
+	"homepage": "https://github.com/ViktorBarzin/app-stack/tree/master/packages/auth#readme",
 	"publishConfig": {
 		"access": "public",
 		"provenance": true

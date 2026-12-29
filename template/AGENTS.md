@@ -8,7 +8,7 @@
 > HTTP endpoints are server routes (`createFileRoute(...)({ server: { handlers } })`).
 > If you catch yourself writing a Next.js pattern, load the skills below first.
 
-`starter` is built on the default app stack (ADR-0001, in app-kit at `docs/adr/0001-default-app-stack.md`):
+`starter` is built on the default app stack (ADR-0001, in app-stack at `docs/adr/0001-default-app-stack.md`):
 TanStack Start on Bun, Drizzle on the shared CNPG Postgres, Authentik
 accounts through app-side OIDC, realtime over Postgres LISTEN/NOTIFY and SSE.
 The shared plumbing lives in the `@viktorbarzin/*` packages (table below);
@@ -181,13 +181,13 @@ are, except where this section says otherwise.
   upload and serves every download, as streams (`putStream`,
   `getStream`), never a whole file in memory. A request body is at most
   100 MiB. A write past the Size's quota fails with S3 code
-  `AccessDenied`. app-kit's `docs/stack.md` ("Files on Cloud") has a
+  `AccessDenied`. app-stack's `docs/stack.md` ("Files on Cloud") has a
   streaming upload and download route.
 - **Background work.** A pg-boss worker or a cron job runs from this
   App's image as a `worker` or `cron` Service in the Project File, with an
   argv `command` such as `[bun, entrypoints/worker.js]` and its pool sized
   to `CLOUD_DATABASE_POOL_SIZE`. Read "Workers and cron jobs on Cloud" in
-  app-kit's `docs/stack.md` before you add one.
+  app-stack's `docs/stack.md` before you add one.
 - **Connections.** The pod's pool is `CLOUD_DATABASE_POOL_SIZE`, plus one
   LISTEN connection for realtime. A nano Postgres (5 connections) holds
   this App and one worker or cron at pool 1; with both, or with 2
@@ -229,12 +229,12 @@ are, except where this section says otherwise.
   run
   `bun run check && bun run build && bun run typecheck && TEST_DATABASE_URL=<admin url> bun run test && TEST_DATABASE_URL=<admin url> bun run test:e2e`.
   Build before typecheck: `vite build` writes `src/routeTree.gen.ts`, and
-  `tsc` fails on a new route file until it does. The HTTP tests need the
-  build and the database; without them they are skipped. A run with
-  skipped tests is not done. If the browser install or a test fails with
-  `ENOSPC`, the temp directory is full: set `TMPDIR` to a directory under
-  `$HOME` (`mkdir -p ~/.cache/tmp && export TMPDIR=~/.cache/tmp`) and run it
-  again.
+  `tsc` fails on a new route file until it does. The HTTP tests need
+  the build and the database; without them they are skipped. A run with
+  skipped tests is not done. The e2e run keeps its temp files in
+  `/dev/shm` by itself (`playwright.config.ts`); do not point `TMPDIR` at
+  `$HOME`, which puts browser profiles and traces on the devvm's shared disk.
+  If the browser install fails with `ENOSPC`, run it with `TMPDIR=/dev/shm`.
 
 <!-- cloud:begin -->
 <!-- Cloud replaces this block with this App's facts. -->
@@ -292,6 +292,35 @@ on, because lists then do not poll. "Every member" means everyone
 public one alike. Keep family-only data behind `requireMember`.
 
 Run the full line in "Test locally first" before the push.
+
+## Pages and components come from `@viktorbarzin/ui`
+
+The look is shared: `@viktorbarzin/ui` holds the stock shadcn components (on
+Base UI), the theme with light and dark modes, the App shell and the Page
+patterns (dashboard, list and detail, settings, sign-in, waiting, empty,
+not found). Its README lists every export.
+
+- **Library first.** Build a page from a Page pattern and the library's
+  components. `__root.tsx` wraps members' pages in `AppShell`; add a page to
+  the navigation in `navItems` there. Links into the app go through
+  `AppLink` (`src/components/app-link.tsx`), the router's Link in the shape
+  the library takes.
+- **Own components only for the domain.** Write a component in
+  `src/components/` when the library has nothing like it (a recipe card, a
+  map). Never copy a library component to change it: a missing component or
+  a fix belongs in the library, in app-stack.
+- **Overrides only through the theme.** To change colours, the font or the
+  corner radius, set the theme's variables in `src/theme.css`, which
+  `styles.css` imports after the library's theme; its comment shows the
+  light and dark blocks. It is the one file where colour values are
+  allowed. Markup uses theme colours (`bg-primary`,
+  `text-muted-foreground`), never `bg-red-500` or `#fff`.
+- `bun run check` runs `ui-guard` after Biome. It fails on a local copy of a
+  library component and on a fixed colour, and names the file and line.
+- The colour mode (light, dark or the device's) is the library's: the
+  inline script in `__root.tsx` applies the stored choice before the first
+  paint, and `ModeSwitch` on `/account` changes it. `AppShell` renders the
+  one `Toaster`; call `toast()` from `@viktorbarzin/ui`.
 
 ## Load the TanStack skills before you write Start or Router code
 
@@ -355,7 +384,7 @@ calling it done.
 
 | Package | Owns | Wired in |
 |---|---|---|
-| `@viktorbarzin/log` | JSON-lines logs with OpenTelemetry field names (app-kit ADR-0002), the per-request log context, console redirection | everywhere, `nitro-plugin.server.ts`, `start.ts`, `auth.server.ts` |
+| `@viktorbarzin/log` | JSON-lines logs with OpenTelemetry field names (app-stack ADR-0002), the per-request log context, console redirection | everywhere, `nitro-plugin.server.ts`, `start.ts`, `auth.server.ts` |
 | `@viktorbarzin/runtime` | process singletons, idle timeout, drain and shutdown, error envelope, zod body/query validation, anti-framing headers, `/healthz` | `start.ts`, `nitro-plugin.server.ts`, `/api` routes |
 | `@viktorbarzin/metrics` | the process registry, `http_requests_total` and `http_request_duration_seconds`, `/metrics` on METRICS_PORT | `start.ts`, `nitro-plugin.server.ts` |
 | `@viktorbarzin/pg` | the pool (password file re-read per connection), the connection budget, migrations under an advisory lock, the migrate CLI, test databases | `db.server.ts`, `env.server.ts`, `entrypoints/migrate.ts` |
@@ -363,6 +392,7 @@ calling it done.
 | `@viktorbarzin/auth` | Better Auth sign-in (a confidential or a public client), sessions, membership re-checks from each person's refresh token, request + approve, invite mode, bearer tokens, CSRF | `auth.server.ts`, `routes/api/auth/*`, `start.ts` |
 | `@viktorbarzin/realtime` | LISTEN/NOTIFY, the SSE hub, the browser client, the query-invalidation hook | `realtime.server.ts`, `routes/api/events.ts`, `routes/index.tsx` |
 | `@viktorbarzin/telemetry` | the Rybbit script (pageviews, replay), product events, Sentry init | `components/telemetry.tsx`, `routes/__root.tsx`, `nitro-plugin.server.ts` |
+| `@viktorbarzin/ui` | the components, the theme and colour mode, the App shell, the Page patterns, `ui-guard` | `styles.css`, `routes/__root.tsx`, every page, `bun run check` |
 
 Only `src/server/env.server.ts` reads `process.env`. It maps the platform's
 env contract onto the package configs; the sign-in variables (`OIDC_*`,
@@ -378,7 +408,7 @@ is pinned to an exact version here and upgraded by hand.
 
 ## Telemetry and logs
 
-Telemetry is on by default (app-kit ADR-0002, infra ADR-0041). Product
+Telemetry is on by default (app-stack ADR-0002, infra ADR-0041). Product
 events start whenever `TELEMETRY_WRITE_KEY` (or `TELEMETRY_WRITE_KEY_FILE`)
 is set; server error reports start whenever `SENTRY_DSN` is set. Both stay
 off in local runs and tests, which have neither.

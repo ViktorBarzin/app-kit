@@ -1,4 +1,4 @@
-# app-kit Constitution
+# app-stack Constitution
 
 ## Core Principles
 

@@ -1,7 +1,19 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import {
+	Alert,
+	AlertDescription,
+	Button,
+	Card,
+	CardContent,
+	Spinner,
+} from "@viktorbarzin/ui";
+import { EmptyState } from "@viktorbarzin/ui/patterns";
+import { PageHeader } from "@viktorbarzin/ui/shell";
+import { UsersIcon } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "#/components/ui/button";
+import { RouteError } from "#/components/route-error";
+import { formatUtc } from "#/lib/format-time";
 import {
 	approveAccessRequest,
 	getAccessStatus,
@@ -24,12 +36,7 @@ export const Route = createFileRoute("/admin/requests")({
 	},
 	component: RequestsPage,
 	errorComponent: ({ error }) => (
-		<main className="mx-auto max-w-xl p-6">
-			<h1 className="mb-3 text-2xl font-semibold">Access requests</h1>
-			<p role="alert">
-				{error instanceof Error ? error.message : String(error)}
-			</p>
-		</main>
+		<RouteError title="Access requests" error={error} />
 	),
 });
 
@@ -53,49 +60,61 @@ function RequestsPage() {
 	}
 
 	return (
-		<main className="mx-auto flex max-w-xl flex-col gap-4 p-6">
-			<h1 className="text-2xl font-semibold">Access requests</h1>
-			{failure ? (
-				<p role="alert" className="text-destructive">
-					{failure}
-				</p>
-			) : null}
-			{requests.length === 0 ? (
-				<p data-testid="no-requests" className="text-muted-foreground">
-					No one is waiting.
-				</p>
-			) : (
-				<ul className="flex flex-col gap-3">
-					{requests.map((request) => (
-						<li
-							key={request.sub}
-							data-testid="access-request"
-							className="flex items-center justify-between gap-3 rounded-md border p-3"
-						>
-							<div className="min-w-0">
-								<p className="truncate font-medium">
-									{request.name ?? request.username}
-								</p>
-								<p className="truncate text-sm text-muted-foreground">
-									{request.username}
-									{request.email && request.email !== request.username
-										? ` · ${request.email}`
-										: ""}
-								</p>
-								<p className="text-xs text-muted-foreground">
-									{new Date(request.requestedAt).toLocaleString()}
-								</p>
-							</div>
-							<Button
-								onClick={() => approve(request.sub)}
-								disabled={busy !== null}
-							>
-								{busy === request.sub ? "Approving..." : "Approve"}
-							</Button>
-						</li>
-					))}
-				</ul>
-			)}
-		</main>
+		<div className="mx-auto flex w-full max-w-2xl flex-col">
+			<PageHeader title="Access requests" />
+			<div className="flex flex-col gap-4 p-4 md:p-6">
+				{failure ? (
+					<Alert variant="destructive">
+						<AlertDescription role="alert">{failure}</AlertDescription>
+					</Alert>
+				) : null}
+				{requests.length === 0 ? (
+					<div data-testid="no-requests">
+						<EmptyState
+							icon={<UsersIcon />}
+							title="No one is waiting"
+							text="New access requests show up here."
+						/>
+					</div>
+				) : (
+					<Card>
+						<CardContent>
+							<ul className="flex flex-col divide-y">
+								{requests.map((request) => (
+									<li
+										key={request.sub}
+										data-testid="access-request"
+										className="flex items-center justify-between gap-3 py-3"
+									>
+										<div className="min-w-0">
+											<p className="truncate font-medium">
+												{request.name ?? request.username}
+											</p>
+											<p className="truncate text-sm text-muted-foreground">
+												{request.username}
+												{request.email && request.email !== request.username
+													? ` · ${request.email}`
+													: ""}
+											</p>
+											<p className="text-xs text-muted-foreground">
+												{formatUtc(request.requestedAt)}
+											</p>
+										</div>
+										<Button
+											onClick={() => approve(request.sub)}
+											disabled={busy !== null}
+											className="max-md:min-h-11"
+										>
+											{busy === request.sub ? <Spinner /> : null}
+											Approve
+										</Button>
+									</li>
+								))}
+							</ul>
+						</CardContent>
+					</Card>
+				)}
+			</div>
+		</div>
 	);
 }
