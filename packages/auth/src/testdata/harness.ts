@@ -16,6 +16,7 @@ import {
 	CookieJar,
 	follow,
 	type MockAuthentik,
+	type MockAuthentikOptions,
 	startMockAuthentik,
 } from "../testing/index.js";
 
@@ -27,6 +28,8 @@ export interface Harness<TExtra extends object> {
 	sql: SQL;
 	registry: client.Registry;
 	appAuth: AppAuth<TExtra>;
+	/** The config the next call reads: a second createAppAuth stands for another pod. */
+	config: () => AppAuthConfig<TExtra>;
 	/** Change the config the next call reads. */
 	override(patch: Partial<AppAuthConfig<TExtra>>): void;
 	signIn(
@@ -47,7 +50,10 @@ export interface Harness<TExtra extends object> {
 
 export async function startHarness<
 	TExtra extends object = Record<never, never>,
->(base: Partial<AppAuthConfig<TExtra>> = {}): Promise<Harness<TExtra>> {
+>(
+	base: Partial<AppAuthConfig<TExtra>> = {},
+	provider: Partial<MockAuthentikOptions> = {},
+): Promise<Harness<TExtra>> {
 	const database = await migratedTestDatabase({
 		adminUrl: adminUrl ?? "",
 		migrationsFolder: resolve(import.meta.dir, "drizzle"),
@@ -58,6 +64,7 @@ export async function startHarness<
 	const mock = await startMockAuthentik({
 		clientId: "app-web",
 		usersGroup: "App Users",
+		...provider,
 	});
 	mock.addUser({ username: "guest", email: null, groups: ["Public Guests"] });
 	const registry = new client.Registry();
@@ -72,12 +79,11 @@ export async function startHarness<
 		oidc: {
 			discoveryUrl: mock.discoveryUrl,
 			clientId: mock.clientId,
-			clientSecret: mock.clientSecret,
+			...(mock.publicClient ? {} : { clientSecret: mock.clientSecret }),
 		},
 		apiTokenAudiences: [mock.clientId, "app-cli"],
 		authentik: {
 			apiUrl: mock.apiUrl,
-			readerToken: mock.readerToken,
 			approverToken: mock.approverToken,
 			usersGroupPk: null,
 		},
@@ -121,6 +127,7 @@ export async function startHarness<
 		sql: database.client,
 		registry,
 		appAuth,
+		config,
 		override(next) {
 			patch = { ...base, ...next };
 		},

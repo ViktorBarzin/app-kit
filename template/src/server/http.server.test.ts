@@ -52,7 +52,6 @@ beforeAll(async () => {
 			OIDC_CLIENT_SECRET: mock.clientSecret,
 			BETTER_AUTH_SECRET: "test-secret-0123456789abcdef0123456789abcdef",
 			AUTHENTIK_API_URL: mock.apiUrl,
-			AUTHENTIK_READER_TOKEN: mock.readerToken,
 			AUTHENTIK_APPROVER_TOKEN: mock.approverToken,
 		},
 		origin: (port) => ({ PUBLIC_ORIGINS: `http://127.0.0.1:${port}` }),
@@ -332,4 +331,96 @@ describe.skipIf(!ready)("the built server", () => {
 		expect(Date.now() - started).toBeLessThan(6_000);
 		controller.abort();
 	}, 15_000);
+});
+
+/**
+ * The same build as Cloud runs it (`signIn: app`): a public client with no
+ * secret, invite mode, an admitted group in AUTH_MEMBER_GROUPS, and the
+ * edge's variables beside them, which the OIDC client overrides.
+ */
+describe.skipIf(!ready)("the built server on Cloud's contract", () => {
+	let cloudMock: MockAuthentik;
+	let cloudServer: BuiltServer;
+
+	beforeAll(async () => {
+		cloudMock = await startMockAuthentik({
+			clientId: "cloud-app-notes-a1b2c3",
+			usersGroup: "notes Users",
+			publicClient: true,
+		});
+		cloudServer = await startBuiltServer({
+			entry: ENTRY,
+			cwd: APP_DIR,
+			metricsPort: false,
+			env: {
+				DATABASE_URL: database.url,
+				OIDC_DISCOVERY_URL: cloudMock.discoveryUrl,
+				OIDC_CLIENT_ID: cloudMock.clientId,
+				BETTER_AUTH_SECRET: "cloud-secret-0123456789abcdef0123456789abcdef",
+				AUTHENTIK_API_URL: cloudMock.apiUrl,
+				AUTHENTIK_USERS_GROUP_ID: cloudMock.usersGroupPk,
+				AUTH_USERS_GROUP: "notes Users",
+				AUTH_ADMINS_GROUP: "notes Admins",
+				AUTH_AGENTS_GROUP: "notes Agents",
+				AUTH_MEMBER_GROUPS: '["Family"]',
+				SIGNUP_MODE: "invite",
+				API_TOKEN_AUDIENCES: cloudMock.clientId,
+				// Cloud sets the edge's variables for a `signIn: app` App too;
+				// the OIDC client wins.
+				CLOUD_EDGE_SECRET: "cloud-edge-secret-0123456789abcdefghijklmnop",
+				CLOUD_OWNER_EMAIL: "owner@example.com",
+				CLOUD_PUBLIC_URL: "https://notes.example",
+			},
+			origin: (port) => ({ PUBLIC_ORIGINS: `http://127.0.0.1:${port}` }),
+		});
+	}, 60_000);
+
+	afterAll(async () => {
+		await cloudServer?.stop();
+		await cloudMock?.stop();
+	});
+
+	async function cloudSignIn(username: string) {
+		cloudMock.session = null;
+		cloudMock.loginAs = username;
+		const jar = new CookieJar();
+		const result = await follow(
+			`${cloudServer.origin}/api/auth/start?return=%2F`,
+			jar,
+			cloudServer.origin,
+		);
+		return { jar, ...result };
+	}
+
+	test("a stranger is told to ask the owner, files no request and gets 403 (signup.invite-refuses-strangers)", async () => {
+		const user = cloudMock.addUser({
+			username: "passer-by@example.com",
+			groups: ["Other Users"],
+		});
+		const { jar, hops, response } = await cloudSignIn("passer-by@example.com");
+		expect(hops.at(-1)?.url).toBe(`${cloudServer.origin}/pending`);
+		const html = await response.text();
+		expect(html).toContain("Ask the owner to invite you.");
+		expect(html).not.toContain("waiting for an admin");
+		const res = await fetch(`${cloudServer.origin}/api/items`, {
+			headers: { cookie: jar.header() },
+		});
+		expect(res.status).toBe(403);
+		const rows =
+			await database.client`select 1 from access_requests where sub = ${user.uid}`;
+		expect(rows).toHaveLength(0);
+	});
+
+	test("a person in an admitted group signs in as a member, with no client secret sent", async () => {
+		cloudMock.addUser({ username: "aunt@example.com", groups: ["Family"] });
+		const { jar } = await cloudSignIn("aunt@example.com");
+		const res = await fetch(`${cloudServer.origin}/api/items`, {
+			headers: { cookie: jar.header() },
+		});
+		expect(res.status).toBe(200);
+		expect(cloudMock.tokenRequests.every((t) => !t.clientSecret)).toBe(true);
+		expect(cloudMock.authorizations.at(-1)?.scope.split(" ")).toContain(
+			"offline_access",
+		);
+	});
 });

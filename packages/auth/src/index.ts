@@ -27,6 +27,7 @@ export type {
 	GroupNames,
 	OidcClientSettings,
 	PendingRequestView,
+	SignupMode,
 } from "./config.js";
 export { DEFAULTS } from "./config.js";
 export {

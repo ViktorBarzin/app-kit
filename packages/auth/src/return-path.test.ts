@@ -59,7 +59,6 @@ describe("createAppAuth links", () => {
 		oidc: null,
 		authentik: {
 			apiUrl: null,
-			readerToken: null,
 			approverToken: null,
 			usersGroupPk: null,
 		},

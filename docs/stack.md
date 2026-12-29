@@ -117,9 +117,11 @@ package back, list it in `ignoreDeps` in `renovate.json`.
   restored. Meanwhile only its storage counts against your Budget. Then
   Cloud deletes it and its data for good. `--purge` on the delete does that
   at once (`cloud help projects`).
-- For a private app, `cloud invite <project> <app> <email>` adds a person to
-  its allow list and prints a one-time sign-up code for someone with no
-  homelab account.
+- `cloud invite <project> <app> <email>` makes a person a Member of the
+  App: a homelab account with that email joins the App's Users at once, and
+  someone with no account gets a one-time sign-up code that makes the new
+  account a Member of this App only. `cloud members <project> <app>` lists
+  the Members.
 
 The repo is private unless you pass `--public-repo`. Cloud builds a private
 repo only for the Forgejo account linked to your sign-in, so `cloud new`
@@ -156,38 +158,61 @@ every apply; no command, page or export shows it, and removing the line
 deletes it. For CI, `cloud tokens create --expires 30d` prints an Access
 Token for `CLOUD_TOKEN`; every token expires, 90 days at most.
 
-Cloud sets `CLOUD_EDGE_SECRET`, and the app then runs in cloud mode:
+On Cloud the app signs people in itself, as on the infra path ("Sign-in
+and access" below). Cloud gives each App its own Authentik application, a
+public client and the App's Users, Admins and Agents groups, and puts the
+owner in Admins. `cloud new` writes `signIn: app` and `signUp: invite` on the
+App:
 
 ```mermaid
 flowchart LR
   B[Browser] --> E["App's edge, Caddy"]
-  E -- "/oauth2/auth subrequest" --> O[oauth2-proxy]
-  E -- "/oauth2/*" --> O
-  E -- "X-Cloud-User-* + X-Cloud-Edge-Secret" --> A["App, createCloudAuth"]
+  E -- "every path; forged identity headers deleted" --> A["App, createAppAuth"]
+  A -- "OIDC sign-in, refresh-token re-check" --> K["Authentik, the App's own client"]
   A --> PG[("Project Postgres<br/>connection limit 5, 10 or 20")]
 ```
 
-- **Identity.** The edge signs people in and sends `X-Cloud-User-Id`,
-  `-Email` and `-Username`. `createCloudAuth` in `@viktorbarzin/auth` reads
-  them only with the correct edge secret; else the request is anonymous. The
-  `CLOUD_OWNER_EMAIL` is the admin. There are no access requests, so the
-  `/pending` and `/admin/requests` pages redirect. The edge decides who may
-  use a private app. Sign-in and sign-out links are `/oauth2/start?rd=` and
-  `/oauth2/sign_out?rd=`. Bearer tokens are not accepted.
-- **Signed-out visitors.** A public App's edge passes anonymous requests
-  through, and the template's home page shows them a landing page with a
-  "Sign in" link (200). A private App's edge sends a signed-out page load to
-  sign-in first, so it never reaches the App.
-- **Internal Apps.** With `access: internal` an App has no edge and no
-  address outside Cloud: its https address answers 404 from the internet
-  and has no DNS record on the home network, while Cloud holds the name.
-  Only the Apps of
-  the same Project that list it in `connects` reach it, at the URL in their
-  `CLOUD_URL_<NAME>` (`http://app-<name>.p-<project>.svc.cluster.local`).
-  Those calls carry no `X-Cloud-User-*` headers and no edge secret, so
-  `createCloudAuth` treats each one as anonymous and `requireUser` answers
-  401. Serve what the calling Apps need on routes that need no user; the
-  calling App checks who its own visitor is (`cloud help apps`).
+- **Identity.** The template's `createAppAuth` signs people in with the
+  App's client (public: PKCE and no secret) and reads the same env as on the
+  infra path: `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `BETTER_AUTH_SECRET`,
+  `AUTH_USERS_GROUP`, `AUTH_ADMINS_GROUP`, `AUTH_AGENTS_GROUP`,
+  `AUTH_MEMBER_GROUPS` (a JSON array of the groups the App admits),
+  `SIGNUP_MODE`, `PUBLIC_ORIGINS` and `API_TOKEN_AUDIENCES`, plus
+  `AUTHENTIK_APPROVER_TOKEN` and `AUTHENTIK_USERS_GROUP_ID` in request mode.
+  Members are the people in those groups: `cloud members <project> <app>`
+  lists them, `cloud invite <project> <app> <email>` adds one (or makes a
+  code for a new account), `cloud members remove` takes one out within 15
+  minutes, and `cloud members add ... --admin` makes an Admin.
+- **Sign-up.** `signUp: invite` (the default) admits only invited people: a
+  signed-in stranger sees "Ask the owner to invite you" on `/pending` and
+  files nothing. `request` files an access request that an Admin approves at
+  `/admin/requests`; `open` adds whoever signs in.
+- **Signed-out visitors.** With `signIn: app` Cloud gates no page, private
+  or public: the App's own code is the gate, and the template keeps every
+  person's data behind `requireMember`. The home page shows a signed-out
+  visitor a landing page with a "Sign in" link (200). On a public App any
+  homelab account may sign in, which makes nobody a Member.
+- **Bearer tokens.** `/api` takes an Authentik JWT for the App's own
+  client: a Member gets one with `cloud app-token <project> <app>`, a script
+  through a service account from `cloud agents create <project> <app>
+  <name>`. A token for another client is refused, and its `groups` claim
+  decides until it expires (15 minutes).
+- **Older Apps.** An App made before per-App sign-in, or with no `signIn`,
+  runs with `signIn: edge`: Cloud's edge signs people in and forwards who
+  they are, and the App gets no `OIDC_*`. With `CLOUD_EDGE_SECRET` set and
+  no OIDC client, the template falls back to the deprecated
+  `createCloudAuth`, which reads the edge's headers; with an OIDC client it
+  signs people in itself. So either order works: deploy this template, then
+  set `signIn: app`, or the other way round.
+- **Internal Apps.** With `access: internal` an App has no edge, no
+  sign-in and no address outside Cloud: its https address answers 404 from
+  the internet and has no DNS record on the home network, while Cloud holds
+  the name. Only the Apps of the same Project that list it in `connects`
+  reach it, at the URL in their `CLOUD_URL_<NAME>`
+  (`http://app-<name>.p-<project>.svc.cluster.local`). Those calls carry no
+  user, so `requireUser` answers 401. Serve what the calling Apps need on
+  routes that need no user; the calling App checks who its own visitor is
+  (`cloud help apps`).
 - **Connections.** Cloud sets `CLOUD_DATABASE_POOL_SIZE`, the pool each
   pod may open, and the pod adds 1 `LISTEN` connection. Cloud counts every
   process on the database at its peak: each App instance twice, since
@@ -279,16 +304,17 @@ flowchart LR
   against its Postgres (Connections, above). With 2 or more, one crash or
   node drain leaves the others serving (`cloud help limits`).
 
-The env contract is `CLOUD_EDGE_SECRET`, `CLOUD_OWNER_EMAIL`,
-`CLOUD_PUBLIC_URL`, `CLOUD_DATABASE_POOL_SIZE`,
-`CLOUD_DATABASE_CONNECTION_LIMIT`, `CLOUD_ACCESS` (`public`, `private` or `internal`)
-and `CLOUD_INSTANCE_ID` (the instance's pod name; `cloud logs` shows its
-last 5 characters on each line). With a Bucket, the App also gets the
-`S3_*` names ("Files on Cloud"). `src/server/env.server.ts` reads all but
-`CLOUD_ACCESS` and `CLOUD_INSTANCE_ID`: the first is the edge's setting,
-the second a label for logs. An internal App's `CLOUD_PUBLIC_URL` is its
-URL inside the cluster, and an App that connects to internal Apps gets one
-`CLOUD_URL_<NAME>` for each.
+Beside the sign-in variables above, Cloud's env contract is
+`CLOUD_EDGE_SECRET`, `CLOUD_OWNER_EMAIL`, `CLOUD_PUBLIC_URL`,
+`CLOUD_DATABASE_POOL_SIZE`, `CLOUD_DATABASE_CONNECTION_LIMIT`,
+`CLOUD_ACCESS` (`public`, `private` or `internal`) and `CLOUD_INSTANCE_ID`
+(the instance's pod name; `cloud logs` shows its last 5 characters on each
+line). With a Bucket, the App also gets the `S3_*` names ("Files on
+Cloud"). `src/server/env.server.ts` reads the database variables; the
+others are for the app's own use (`CLOUD_INSTANCE_ID` is a label for logs,
+and the template reads identity from the edge only with `signIn: edge`). An internal App's
+`CLOUD_PUBLIC_URL` is its URL inside the cluster, and an App that connects
+to internal Apps gets one `CLOUD_URL_<NAME>` for each.
 
 ## Workers and cron jobs on Cloud
 
@@ -671,9 +697,12 @@ Apps that use realtime do not use Sablier scale-to-zero yet.
 
 ## Sign-in and access
 
-The infra module creates an Authentik OIDC application per app, with a
-`<App> Users` group, a `<App> Admins` group and optionally `<App> Agents`.
-The app keys users on the OIDC `sub` and never authorizes by email.
+Each app has its own Authentik OIDC application with a `<App> Users`
+group, a `<App> Admins` group and optionally `<App> Agents`: on the infra
+path the module makes them, on Cloud the reconciler does. The app signs
+people in itself with `createAppAuth`, keys users on the OIDC `sub` and
+never authorizes by email. The infra module's client is confidential
+(`OIDC_CLIENT_SECRET`); Cloud's is public and relies on PKCE alone.
 
 ```mermaid
 sequenceDiagram
@@ -685,35 +714,44 @@ sequenceDiagram
   U->>A: open the app with no session
   A-->>U: landing page with a Sign in link
   U->>A: follow Sign in, /api/auth/start
-  A-->>U: redirect to Authentik
+  A-->>U: redirect to Authentik, scope with offline_access
   U->>K: sign in
   K-->>U: redirect back with an authorization code
   U->>A: callback with the code
   A->>K: exchange the code for tokens
   A->>A: verify the RS256 id_token, read its groups claim
-  A->>D: store the session and the membership answer
+  A->>D: store the session, the encrypted refresh token and the membership answer
   A-->>U: __Host- session cookie, 7 day cap
   Note over A,K: on a request whose stored answer is older than 15 min
-  A->>K: look up the user's groups with a reader token
-  K-->>A: groups
-  A->>D: update membership. Not in the app's Users group means no access
+  A->>K: refresh with the person's own refresh token
+  K-->>A: a new id_token with the person's current groups
+  A->>D: update membership. In none of the app's groups means no access
 ```
 
-- **Removing someone** from the users group takes effect within 15 minutes.
-  If Authentik can't be reached, the last answer stands.
-- **Sign-up** is set per app with `signup_mode` in the module. `request`, the
-  default, makes new people wait for an admin to approve them at
-  `/admin/requests`. `open` adds them to the users group at once.
+- **Removing someone** from the app's groups takes effect within 15 minutes:
+  Authentik's refresh runs no policy, so the refresh succeeds, but the new
+  id_token's groups no longer name the app's. A refused refresh (an inactive
+  account, a revoked token) means no access. If Authentik can't be reached,
+  the last answer stands. No app token may read the directory; the provider
+  needs the `offline_access` scope mapping and the `refresh_token` grant.
+- **Sign-up** is set per app: `signup_mode` in the module, `signUp` on
+  Cloud. `request` (the module's default) makes new people wait for an admin
+  to approve them at `/admin/requests`, with an approver token that may only
+  add people to the users group. `open` adds them to the users group at
+  once. `invite` (Cloud's default) lets in only people an owner invited; a
+  stranger is told to ask the owner and files no request.
 - **Admin** checks run inside each admin server function against the app's
   admins group.
 - **Browser security.** Cookies are host-only `__Host-` cookies. A CSRF check
   against the app's public origin covers server functions, cookie-based
   `/api` calls and the SSE endpoint.
 - **API clients.** CLIs, agents and Home Assistant call `/api` with an
-  Authentik JWT. The verifier pins RS256, the issuer, the audience and the
-  expiry. Agents and Home Assistant use service accounts in `<App> Agents`.
-- **Secrets.** `BETTER_AUTH_SECRET` and the OIDC client secret live in Vault
-  KV and reach the pod through ESO.
+  Authentik JWT. The verifier pins RS256, the issuer, the audience (the
+  app's own client) and the expiry, and the token's `groups` claim decides
+  membership until it expires. Agents and Home Assistant use service
+  accounts in `<App> Agents`.
+- **Secrets.** `BETTER_AUTH_SECRET` and, on the infra path, the OIDC client
+  secret live in Vault KV and reach the pod through ESO.
 
 ## Logs, metrics and telemetry
 

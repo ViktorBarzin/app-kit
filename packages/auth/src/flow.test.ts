@@ -11,6 +11,7 @@ import {
 	setSystemTime,
 	test,
 } from "bun:test";
+import { DEFAULTS } from "./index.js";
 import { adminUrl, type Harness, startHarness } from "./testdata/harness.js";
 import { CookieJar, follow } from "./testing/index.js";
 
@@ -46,7 +47,7 @@ afterAll(async () => {
 });
 
 describe.skipIf(!adminUrl)("browser sign-in", () => {
-	test("starts the OAuth flow with PKCE, a nonce and no offline_access", async () => {
+	test("starts the OAuth flow with PKCE, a nonce and offline_access", async () => {
 		h.mock.addUser({ username: "first@example.com", groups: ["App Users"] });
 		const { hops } = await h.signIn("first@example.com");
 		expect(hops[0]?.status).toBe(302);
@@ -58,12 +59,43 @@ describe.skipIf(!adminUrl)("browser sign-in", () => {
 		expect(authorize.searchParams.get("prompt")).toBeNull();
 		expect(authorize.searchParams.get("scope")?.split(" ").sort()).toEqual([
 			"email",
+			"offline_access",
 			"openid",
 			"profile",
 		]);
 		expect(authorize.searchParams.get("redirect_uri")).toBe(
 			`${h.origin}/api/auth/callback/authentik`,
 		);
+	});
+
+	test("signin.app-env: on a second public origin the redirect_uri, state and session stay on that host", async () => {
+		// localhost and 127.0.0.1 reach the same server; the visitor signs in
+		// from the second origin, which is not Better Auth's first.
+		const port = new URL(h.origin).port;
+		h.override({ publicOrigins: [`http://localhost:${port}`, h.origin] });
+		try {
+			h.mock.addUser({ username: "second@example.com", groups: ["App Users"] });
+			const { jar, hops, response } = await h.signIn("second@example.com");
+			const authorize = new URL(hops[1]?.url ?? "");
+			expect(authorize.searchParams.get("redirect_uri")).toBe(
+				`${h.origin}/api/auth/callback/authentik`,
+			);
+			expect(hops.at(-1)?.url).toBe(`${h.origin}/`);
+			expect(response.status).toBe(200);
+			const me = await h.get("/api/me", jar);
+			expect(me.status).toBe(200);
+			// The first origin keeps its own host.
+			const other = await fetch(
+				`http://localhost:${port}/api/auth/start?return=%2F`,
+				{ redirect: "manual" },
+			);
+			const location = new URL(other.headers.get("location") ?? "");
+			expect(location.searchParams.get("redirect_uri")).toBe(
+				`http://localhost:${port}/api/auth/callback/authentik`,
+			);
+		} finally {
+			h.override({});
+		}
 	});
 
 	test("a member gets a host-only __Host- session cookie and is resolved with enrich's fields", async () => {
@@ -290,7 +322,7 @@ describe.skipIf(!adminUrl)("idle sessions (sessionIdleSeconds)", () => {
 		const start = Date.now();
 		try {
 			setSystemTime(new Date(start + 29 * DAY_MS));
-			h.mock.apiCalls.length = 0;
+			h.mock.tokenRequests.length = 0;
 			const res = await h.get("/api/me", jar);
 			expect(res.status).toBe(200);
 			// The row now ends 30 days after this use, 59 days after sign-in.
@@ -301,12 +333,10 @@ describe.skipIf(!adminUrl)("idle sessions (sessionIdleSeconds)", () => {
 			const renewed = sessionCookies(res);
 			expect(renewed).toHaveLength(1);
 			expect(maxAge(renewed[0])).toBe(idle);
-			// The 15-minute membership re-check still runs.
-			expect(h.mock.apiCalls).toContainEqual({
-				method: "GET",
-				path: "/core/users/",
-				token: h.mock.readerToken,
-			});
+			// The 15-minute membership re-check still runs, from the refresh token.
+			expect(h.mock.tokenRequests.map((t) => t.grantType)).toEqual([
+				"refresh_token",
+			]);
 			jar.store(res);
 			// Day 58: 29 days after the last use, past the sign-in's 30 days.
 			setSystemTime(new Date(start + 58 * DAY_MS));
@@ -454,7 +484,75 @@ describe.skipIf(!adminUrl)("membership", () => {
 		}
 	});
 
-	test("removal at the provider takes effect at the next re-check", async () => {
+	test("in invite mode a stranger is refused and files no request (signup.invite-refuses-strangers)", async () => {
+		h.override({ signup: "invite" });
+		try {
+			const user = h.mock.addUser({
+				username: "stranger-invite@example.com",
+				groups: ["Some Other App Users"],
+			});
+			h.mock.apiCalls.length = 0;
+			const { jar } = await h.signIn("stranger-invite@example.com");
+			const me = await h.get("/api/me", jar);
+			expect(me.status).toBe(403);
+			expect((await me.json()).error.code).toBe("access_pending");
+			const rows =
+				await h.sql`select 1 from access_requests where sub = ${user.uid}`;
+			expect(rows).toHaveLength(0);
+			const status = await h.appAuth.accessStatus(
+				new Request(`${h.origin}/`, { headers: { cookie: jar.header() } }),
+			);
+			expect(status).toMatchObject({
+				signedIn: true,
+				member: false,
+				requestedAt: null,
+				signup: "invite",
+			});
+			// No approval reaches the provider either: nothing was asked for.
+			expect(h.mock.apiCalls.some((c) => c.path.endsWith("/add_user/"))).toBe(
+				false,
+			);
+		} finally {
+			h.override({});
+		}
+	});
+
+	test("in invite mode a person the owner put in a group signs in as a member", async () => {
+		h.override({ signup: "invite" });
+		try {
+			h.mock.addUser({
+				username: "invited@example.com",
+				groups: ["App Users"],
+			});
+			const { jar } = await h.signIn("invited@example.com");
+			expect((await h.get("/api/me", jar)).status).toBe(200);
+		} finally {
+			h.override({});
+		}
+	});
+
+	test("GroupNames.members: a person in an admitted group is a member, not an admin", async () => {
+		h.override({
+			groups: {
+				users: "App Users",
+				admins: "App Admins",
+				agents: "App Agents",
+				members: ["Family"],
+			},
+		});
+		try {
+			h.mock.addUser({ username: "cousin@example.com", groups: ["Family"] });
+			const { jar } = await h.signIn("cousin@example.com");
+			const me = await h.get("/api/me", jar);
+			expect(me.status).toBe(200);
+			expect(await me.json()).toMatchObject({ member: true, admin: false });
+		} finally {
+			h.override({});
+		}
+	});
+
+	test("a removed member loses access at the first re-check after 15 minutes, from their own refreshed token (outcome.removal-15min)", async () => {
+		expect(DEFAULTS.membershipMaxAgeMs).toBe(15 * 60 * 1000);
 		const user = h.mock.addUser({
 			username: "leaver@example.com",
 			groups: ["App Users"],
@@ -462,13 +560,23 @@ describe.skipIf(!adminUrl)("membership", () => {
 		const { jar } = await h.signIn("leaver@example.com");
 		expect((await h.get("/api/me", jar)).status).toBe(200);
 		user.groups = [];
+		// Inside the window the last answer stands, and nobody is asked.
+		h.mock.tokenRequests.length = 0;
+		await h.sql`update member_checks set checked_at = now() - interval '14 minutes' where sub = ${user.uid}`;
 		expect((await h.get("/api/me", jar)).status).toBe(200);
+		expect(h.mock.tokenRequests).toHaveLength(0);
+		// Past it, the refresh succeeds (Authentik runs no binding on a
+		// refresh), but the new id_token's groups no longer name the app's.
 		await h.sql`update member_checks set checked_at = now() - interval '16 minutes' where sub = ${user.uid}`;
 		h.mock.apiCalls.length = 0;
 		expect((await h.get("/api/me", jar)).status).toBe(403);
-		expect(h.mock.apiCalls).toEqual([
-			{ method: "GET", path: "/core/users/", token: h.mock.readerToken },
+		expect(h.mock.tokenRequests).toEqual([
+			{ grantType: "refresh_token", scope: "", clientSecret: true },
 		]);
+		expect(h.mock.apiCalls).toEqual([]);
+		expect(await h.registry.metrics()).toMatch(
+			/^app_membership_checks_total\{outcome="removed"\} [1-9]/m,
+		);
 	});
 
 	test("a shorter membershipMaxAgeMs re-checks sooner", async () => {
@@ -494,11 +602,11 @@ describe.skipIf(!adminUrl)("membership", () => {
 		});
 		const { jar } = await h.signIn("steady@example.com");
 		await h.sql`update member_checks set checked_at = now() - interval '16 minutes' where sub = ${user.uid}`;
-		h.mock.apiFailure = 503;
+		h.mock.tokenFailure = 503;
 		try {
 			expect((await h.get("/api/me", jar)).status).toBe(200);
 		} finally {
-			h.mock.apiFailure = null;
+			h.mock.tokenFailure = null;
 		}
 	});
 });
@@ -612,7 +720,10 @@ describe.skipIf(!adminUrl)("API bearer tokens", () => {
 	});
 
 	test.each([
-		["another app's audience", { audience: "grafana" }],
+		[
+			"another client's audience (bearer.audience-bound)",
+			{ audience: "grafana" },
+		],
 		["an expired token", { expiresIn: Math.floor(Date.now() / 1000) - 60 }],
 		["HS256 instead of RS256", { alg: "HS256" }],
 	] as const)("refuses %s", async (_name, options) => {
@@ -627,6 +738,44 @@ describe.skipIf(!adminUrl)("API bearer tokens", () => {
 		const res = await bearer(token);
 		expect(res.status).toBe(401);
 		expect((await res.json()).error.code).toBe("unauthorized");
+	});
+
+	test("a token whose groups name none of the app's groups gets 403 (bearer.non-member-refused)", async () => {
+		const stranger = h.mock.addUser({
+			username: "token-stranger",
+			groups: ["Other App Users"],
+		});
+		const res = await bearer(
+			await h.mock.mintAccessToken({
+				sub: stranger.uid,
+				preferred_username: stranger.username,
+				groups: stranger.groups,
+			}),
+		);
+		expect(res.status).toBe(403);
+		expect((await res.json()).error.code).toBe("access_pending");
+		// No `groups` claim names no group either.
+		const bare = await bearer(
+			await h.mock.mintAccessToken({
+				sub: stranger.uid,
+				preferred_username: stranger.username,
+			}),
+		);
+		expect(bare.status).toBe(403);
+	});
+
+	test("the token's groups decide, not an earlier answer stored for that person (bearer.non-member-refused)", async () => {
+		const former = h.mock.addUser({ username: "former", groups: [] });
+		await h.sql`insert into member_checks (sub, username, member, admin, source, checked_at)
+			values (${former.uid}, 'former', true, true, 'id_token', now())`;
+		const res = await bearer(
+			await h.mock.mintAccessToken({
+				sub: former.uid,
+				preferred_username: former.username,
+				groups: [],
+			}),
+		);
+		expect(res.status).toBe(403);
 	});
 
 	test("a bad bearer token does not fall back to the session cookie", async () => {
@@ -698,5 +847,100 @@ describe.skipIf(!adminUrl)("without sign-in configured", () => {
 		} finally {
 			h.override({});
 		}
+	});
+});
+
+describe.skipIf(!adminUrl)("a public client (no clientSecret)", () => {
+	let pub: Harness<Record<never, never>>;
+	beforeAll(async () => {
+		pub = await startHarness(
+			{},
+			{ clientId: "app-public", publicClient: true },
+		);
+	}, 30_000);
+	afterAll(async () => {
+		await pub?.stop();
+	});
+
+	test("signs in with PKCE and no secret, and re-checks membership by refreshing with no secret", async () => {
+		const user = pub.mock.addUser({
+			username: "public@example.com",
+			groups: ["App Users"],
+		});
+		const { jar, hops } = await pub.signIn("public@example.com");
+		const authorize = new URL(hops[1]?.url ?? "");
+		expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+		expect(pub.mock.tokenRequests).toEqual([
+			{ grantType: "authorization_code", scope: "", clientSecret: false },
+		]);
+		expect((await pub.get("/api/me", jar)).status).toBe(200);
+		user.groups = [];
+		await pub.sql`update member_checks set checked_at = now() - interval '16 minutes' where sub = ${user.uid}`;
+		expect((await pub.get("/api/me", jar)).status).toBe(403);
+		expect(pub.mock.tokenRequests.at(-1)).toEqual({
+			grantType: "refresh_token",
+			scope: "",
+			clientSecret: false,
+		});
+	});
+});
+
+describe.skipIf(!adminUrl)("bearer and re-check verifiers stay apart", () => {
+	// apiTokenAudiences is the client_id alone (the default), the same
+	// audience the refreshed id_token carries.
+	let iso: Harness<Record<never, never>>;
+	beforeAll(async () => {
+		iso = await startHarness(
+			{ apiTokenAudiences: ["app-iso"] },
+			{ clientId: "app-iso" },
+		);
+	}, 30_000);
+	afterAll(async () => {
+		await iso?.stop();
+	});
+
+	const bearerCounts = async () => {
+		const text = await iso.registry.metrics();
+		const found: Record<string, number> = {};
+		for (const [, outcome, value] of text.matchAll(
+			/^app_api_token_verifications_total\{outcome="([^"]+)"\} (\d+)/gm,
+		))
+			found[outcome as string] = Number(value);
+		return found;
+	};
+
+	test("a re-check before the first bearer call does not take over its counter, and a refresh check is never counted as a bearer outcome (bearer.audience-bound)", async () => {
+		const user = iso.mock.addUser({
+			username: "both-ways@example.com",
+			groups: ["App Users"],
+		});
+		const { jar } = await iso.signIn("both-ways@example.com");
+		const stale = () =>
+			iso.sql`update member_checks set checked_at = now() - interval '16 minutes' where sub = ${user.uid}`;
+		await stale();
+		expect((await iso.get("/api/me", jar)).status).toBe(200);
+		expect(await bearerCounts()).toEqual({});
+
+		const token = await iso.mock.mintAccessToken({
+			sub: user.uid,
+			preferred_username: user.username,
+			groups: user.groups,
+		});
+		const res = await fetch(`${iso.origin}/api/me`, {
+			headers: { authorization: `Bearer ${token}` },
+		});
+		expect(res.status).toBe(200);
+		expect(await bearerCounts()).toEqual({ ok: 1 });
+
+		await stale();
+		iso.mock.refreshIdTokenFault = "unverifiable";
+		try {
+			expect((await iso.get("/api/me", jar)).status).toBe(200);
+		} finally {
+			iso.mock.refreshIdTokenFault = null;
+		}
+		await stale();
+		expect((await iso.get("/api/me", jar)).status).toBe(200);
+		expect(await bearerCounts()).toEqual({ ok: 1 });
 	});
 });

@@ -1,9 +1,11 @@
 /**
  * The env contract: DEV_USER stands in only in development and test,
- * SIGNUP_MODE follows the Terraform module's signup_mode, telemetry is on
- * whenever a write key is configured, unless TELEMETRY=off, and
- * CLOUD_EDGE_SECRET switches to cloud mode with the pool sized from
- * CLOUD_DATABASE_CONNECTION_LIMIT.
+ * SIGNUP_MODE follows the Terraform module's signup_mode and Cloud's
+ * signUp, the sign-in variables are the same on Cloud and the Terraform
+ * module (a client secret only on the latter), telemetry is on whenever a
+ * write key is configured, unless TELEMETRY=off, and the pool is sized from
+ * Cloud's connection variables. An App behind Cloud's edge (the edge secret
+ * and no OIDC client) trusts the edge's headers instead.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -18,11 +20,11 @@ import {
 import { app } from "#/app.config";
 import {
 	authConfig,
+	behindCloudEdge,
 	bucketSettings,
 	cloudAuthConfig,
 	cloudSettings,
 	connectionBudget,
-	isCloud,
 	realtimeEnabled,
 	serverErrorDsn,
 	serviceInfo,
@@ -71,10 +73,11 @@ describe("DEV_USER", () => {
 });
 
 describe("SIGNUP_MODE", () => {
-	test.each<[string | undefined, "request" | "open"]>([
+	test.each<[string | undefined, "request" | "open" | "invite"]>([
 		[undefined, "request"],
 		["request", "request"],
 		["open", "open"],
+		["invite", "invite"],
 	])("SIGNUP_MODE=%p gives signup %p", (mode, expected) => {
 		setEnv({ SIGNUP_MODE: mode });
 		expect(authConfig(noDb).signup).toBe(expected);
@@ -195,25 +198,130 @@ describe("serviceInfo", () => {
 	});
 });
 
-describe("cloud mode", () => {
+describe("sign-in contract", () => {
 	const SECRET = "edge-secret-0123456789abcdefghijklmnopqrstuv";
-	const cloud = {
+	/** What Cloud renders for an App with `signIn: app` (Cloud's contracts/api.md). */
+	const onCloud = {
+		NODE_ENV: "production",
+		PUBLIC_ORIGINS: "https://app.example",
+		OIDC_DISCOVERY_URL:
+			"https://id.example/application/o/cloud-app-notes-a1b2c3/.well-known/openid-configuration",
+		OIDC_CLIENT_ID: "cloud-app-notes-a1b2c3",
+		OIDC_CLIENT_SECRET: undefined,
+		OIDC_CLIENT_SECRET_FILE: undefined,
+		BETTER_AUTH_SECRET: "better-auth-secret-0123456789abcdef",
+		AUTHENTIK_API_URL: "https://id.example",
+		AUTHENTIK_APPROVER_TOKEN: undefined,
+		AUTHENTIK_USERS_GROUP_ID: "0b6c8f0e-4c1e-4a43-9d39-6f0c1d2a7e11",
+		AUTH_USERS_GROUP: "notes Users",
+		AUTH_ADMINS_GROUP: "notes Admins",
+		AUTH_AGENTS_GROUP: "notes Agents",
+		AUTH_MEMBER_GROUPS: '["Family","Friends"]',
+		SIGNUP_MODE: "invite",
+		API_TOKEN_AUDIENCES: "cloud-app-notes-a1b2c3",
+		// Cloud still sets these; the template reads none of them for identity.
+		CLOUD_EDGE_SECRET: SECRET,
+		CLOUD_OWNER_EMAIL: "owner@example.com",
+		CLOUD_PUBLIC_URL: "https://app.example",
+	};
+
+	test("on Cloud: a public client (no secret), the App's groups and invite mode", () => {
+		setEnv(onCloud);
+		const config = authConfig(noDb);
+		expect(config.oidc).toEqual({
+			discoveryUrl: onCloud.OIDC_DISCOVERY_URL,
+			clientId: "cloud-app-notes-a1b2c3",
+		});
+		expect(config.groups).toEqual({
+			users: "notes Users",
+			admins: "notes Admins",
+			agents: "notes Agents",
+			members: ["Family", "Friends"],
+		});
+		expect(config.signup).toBe("invite");
+		expect(config.apiTokenAudiences).toEqual(["cloud-app-notes-a1b2c3"]);
+		expect(config.authentik).toEqual({
+			apiUrl: "https://id.example",
+			approverToken: null,
+			usersGroupPk: "0b6c8f0e-4c1e-4a43-9d39-6f0c1d2a7e11",
+		});
+	});
+
+	test("on the Terraform module: a confidential client, and the reader token it still sets is not read", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "auth-env-"));
+		const file = join(dir, "client-secret");
+		await writeFile(file, "client-secret-value\n");
+		try {
+			setEnv({
+				...onCloud,
+				OIDC_CLIENT_SECRET_FILE: file,
+				AUTH_MEMBER_GROUPS: undefined,
+				SIGNUP_MODE: undefined,
+				AUTHENTIK_APPROVER_TOKEN: "approver",
+				AUTHENTIK_READER_TOKEN: "reader",
+				CLOUD_EDGE_SECRET: undefined,
+				CLOUD_OWNER_EMAIL: undefined,
+				CLOUD_PUBLIC_URL: undefined,
+			});
+			const config = authConfig(noDb);
+			expect(config.oidc?.clientSecret).toBe("client-secret-value");
+			expect(config.groups.members).toBeUndefined();
+			expect(config.signup).toBe("request");
+			expect(config.authentik.approverToken).toBe("approver");
+			expect(JSON.stringify(config.authentik)).not.toContain("reader");
+		} finally {
+			await rm(dir, { recursive: true });
+		}
+	});
+
+	test.each([
+		["not JSON", "Family"],
+		["not an array", '{"name":"Family"}'],
+		["a name that is not a string", '["Family", 3]'],
+		["an empty name", '["Family", " "]'],
+	])("AUTH_MEMBER_GROUPS %s is a configuration error", (_label, value) => {
+		setEnv({ ...onCloud, AUTH_MEMBER_GROUPS: value });
+		expect(() => authConfig(noDb)).toThrow("AUTH_MEMBER_GROUPS");
+	});
+
+	test("the edge's identity headers are ignored, even with the edge secret", async () => {
+		setEnv(onCloud);
+		expect(behindCloudEdge()).toBe(false);
+		expect(cloudSettings()).toBeNull();
+		const appAuth = createAppAuth(() => authConfig(noDb));
+		const request = new Request("https://app.example/", {
+			headers: {
+				"x-cloud-user-id": "o1",
+				"x-cloud-user-email": "owner@example.com",
+				"x-cloud-edge-secret": SECRET,
+			},
+		});
+		expect(await appAuth.resolveUser(request)).toBeNull();
+	});
+});
+
+describe("behind Cloud's edge (signIn: edge)", () => {
+	const SECRET = "edge-secret-0123456789abcdefghijklmnopqrstuv";
+	/** What Cloud renders for an App with `signIn: edge`, or with no signIn. */
+	const edge = {
 		CLOUD_EDGE_SECRET: SECRET,
 		CLOUD_EDGE_SECRET_FILE: undefined,
 		CLOUD_OWNER_EMAIL: "owner@example.com",
 		CLOUD_PUBLIC_URL: "https://app.example",
 		CLOUD_DATABASE_CONNECTION_LIMIT: undefined,
+		OIDC_DISCOVERY_URL: undefined,
+		OIDC_CLIENT_ID: undefined,
 	};
 
 	test("off without CLOUD_EDGE_SECRET", () => {
-		setEnv({ CLOUD_EDGE_SECRET: undefined, CLOUD_EDGE_SECRET_FILE: undefined });
+		setEnv({ ...edge, CLOUD_EDGE_SECRET: undefined });
 		expect(cloudSettings()).toBeNull();
-		expect(isCloud()).toBe(false);
+		expect(behindCloudEdge()).toBe(false);
 	});
 
-	test("on with CLOUD_EDGE_SECRET, from the contract's variables", () => {
-		setEnv(cloud);
-		expect(isCloud()).toBe(true);
+	test("on with CLOUD_EDGE_SECRET and no OIDC client, from the edge's variables", () => {
+		setEnv(edge);
+		expect(behindCloudEdge()).toBe(true);
 		expect(cloudSettings()).toEqual({
 			edgeSecret: SECRET,
 			ownerEmail: "owner@example.com",
@@ -227,13 +335,25 @@ describe("cloud mode", () => {
 		});
 	});
 
+	test("off with an OIDC client: Cloud sets the edge secret for a signIn: app App too, and OIDC wins", () => {
+		setEnv({
+			...edge,
+			OIDC_DISCOVERY_URL:
+				"https://id.example/application/o/x/.well-known/openid-configuration",
+			OIDC_CLIENT_ID: "cloud-app-notes-a1b2c3",
+		});
+		expect(behindCloudEdge()).toBe(false);
+		expect(cloudSettings()).toBeNull();
+		expect(() => cloudAuthConfig()).toThrow("not behind Cloud's edge");
+	});
+
 	test("the secret may come from a file", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "cloud-env-"));
 		const file = join(dir, "edge-secret");
 		await writeFile(file, `${SECRET}\n`);
 		try {
 			setEnv({
-				...cloud,
+				...edge,
 				CLOUD_EDGE_SECRET: undefined,
 				CLOUD_EDGE_SECRET_FILE: file,
 			});
@@ -247,12 +367,12 @@ describe("cloud mode", () => {
 		["no owner email", { CLOUD_OWNER_EMAIL: undefined }, "CLOUD_OWNER_EMAIL"],
 		["no public URL", { CLOUD_PUBLIC_URL: undefined }, "CLOUD_PUBLIC_URL"],
 	])("%s is a configuration error", (_label, values, name) => {
-		setEnv({ ...cloud, ...values });
+		setEnv({ ...edge, ...values });
 		expect(() => cloudSettings()).toThrow(name);
 	});
 
 	test("the auth object trusts the edge's headers only with the secret", async () => {
-		setEnv(cloud);
+		setEnv(edge);
 		const appAuth = createCloudAuth(() => cloudAuthConfig());
 		const headers = {
 			"x-cloud-user-id": "o1",

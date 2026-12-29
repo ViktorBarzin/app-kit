@@ -20,32 +20,54 @@ So land only verified work there.
 ## On Cloud
 
 This app may run on Cloud, which builds and deploys it on every push and
-sets `CLOUD_EDGE_SECRET`; the app then runs in cloud mode. Cloud handles
-sign-in, the database and the deploy, so you write only the business logic:
+gives it its own homelab sign-in: an Authentik client and the App's Users,
+Admins and Agents groups. The app signs people in itself, the same way on
+Cloud as elsewhere (`createAppAuth` in `auth.server.ts`, the env contract in
+`env.server.ts`). Cloud handles the sign-in setup, the database and the
+deploy, so you write only the business logic:
 routes in `src/routes/`, tables in `src/server/db/schema.server.ts`, server
 functions in `src/server/*.functions.ts`. Leave `src/server/auth.server.ts`,
 `env.server.ts`, `db.server.ts`, `src/start.ts` and the `Dockerfile` as they
 are, except where this section says otherwise.
 
-- **Identity.** Cloud's edge signs people in. In a server function, call
-  `requireMember(getRequest())` from `auth.server.ts` (it wraps
-  `appAuth.requireUser()`): it returns the user (`sub`, `username`, `email`)
-  or throws 401. Key a person's own data on `user.sub`; data every member
-  shares has no owner column (see "Shared data"). `appAuth.resolveUser()`
-  returns null for a signed-out visitor instead of throwing.
-- **Admin.** The Project owner (`CLOUD_OWNER_EMAIL`) is the admin:
-  `user.admin` is true, and `appAuth.requireAdmin(user)` guards admin
-  actions. Put admin tools on `/admin`. To add admins, keep them in your own
-  table and pass `isAdmin` in `auth.server.ts`:
-  `createCloudAuth(() => ({ ...cloudAuthConfig(), isAdmin: (who) => ... }))`.
-- **Public or private.** A public App lets anyone open its pages; signed-out
-  visitors have no user, so decide what they see. The home page
+- **Sign-in mode.** This template expects `signIn: app` on the App in the
+  Project File, which `cloud new` writes. An App made before it, or with no
+  `signIn`, runs with `signIn: edge`: Cloud's edge signs people in and the
+  App gets no `OIDC_*`, so `auth.server.ts` falls back to the deprecated
+  `createCloudAuth`, which reads who the edge says is signed in. Set
+  `signIn: app` to give the App its own sign-in, Members and bearer tokens;
+  either order of that and a deploy of this template works.
+- **Identity.** In a server function, call `requireMember(getRequest())`
+  from `auth.server.ts` (it wraps `appAuth.requireUser()`): it returns the
+  user (`sub`, `username`), throws 401 `unauthorized` for a signed-out
+  visitor and 403 `access_pending` for a signed-in person who is not a
+  Member. Key a person's own data on `user.sub`; data every member shares
+  has no owner column (see "Shared data"). `appAuth.resolveUser()` returns
+  null for a signed-out visitor instead of throwing.
+- **Members.** A Member is a person in the App's Users, Admins or Agents
+  group, or in a group the App admits (`groups` in the Project File, which
+  Cloud passes as `AUTH_MEMBER_GROUPS`). The owner manages them with
+  `cloud members <project> <app>` (list), `cloud invite <project> <app>
+  <email>`, `cloud members remove <project> <app> <who>`, or the App's
+  Members tab in the console. A removed person loses access within 15
+  minutes: the app re-checks each session every 15 minutes from the
+  person's own refresh token.
+- **Sign-up.** `signUp` on the App in the Project File: `invite` (the
+  default `cloud new` writes) lets in only people the owner invited; a
+  signed-in stranger sees "Ask the owner to invite you" on `/pending` and
+  files nothing. `request` files an access request at sign-in, which an
+  Admin approves on `/admin/requests`; `open` adds whoever signs in.
+- **Admin.** The App's Admins group: the Project owner is always in it,
+  and `cloud members add <project> <app> <who> --admin` adds more.
+  `user.admin` is true for them, and `appAuth.requireAdmin(user)` guards
+  admin actions. Put admin tools on `/admin`.
+- **Public or private.** Cloud does not gate the pages of an App with
+  `signIn: app`, private or public: this code is the only gate, so keep
+  every person's data behind `requireMember`. The home page
   (`src/routes/index.tsx`) shows a signed-out visitor a landing page with a
-  "Sign in" link and answers 200; to show such a visitor more, extend that
-  page, and keep their data behind `requireMember`. A private App lets in
-  only the people on its allow list: its edge sends a signed-out page load
-  to sign-in before it reaches the App, so the landing page never shows
-  there. Cloud sets this, not the code.
+  "Sign in" link and answers 200. On a public App any homelab account may
+  sign in, which makes nobody a Member; on a private App only Members and
+  people asking to join get past the homelab's sign-in.
 - **Internal.** An internal App has no address outside Cloud and no
   sign-in. Only the Apps of its Project that list it in `connects` reach
   it, at the URL in their `CLOUD_URL_<NAME>`. Their calls carry no user, so
@@ -61,14 +83,13 @@ are, except where this section says otherwise.
   failing build holds every update back. List a package in `ignoreDeps` in
   `renovate.json` to hold it back; `cloud renovate disable <project> <app>`
   turns Renovate off.
-- **Two 401s.** A 401 with `sign_in_required` comes from Cloud's edge (a
-  private App and no sign-in); a 401 with `unauthorized` comes from this
-  app's own code (`requireMember` with no user).
-- **Invites.** The owner lets someone into a private App with `cloud invite
-  <project> <app> <email>`. Each run makes a new single-use code for 7 days;
-  older codes stay valid until used or expired, since Cloud cannot revoke
-  them. A redeemed old code only makes a Cloud App Guests account, which
-  opens no App unless its email is on that App's allow list.
+- **401 and 403.** With `signIn: app` both come from this app's own code:
+  401 `unauthorized` (no user) and 403 `access_pending` (not a Member).
+- **Invites.** `cloud invite <project> <app> <email>` adds a homelab
+  account with that email to the App's Users at once. For an email with no
+  account it makes a single-use code for 7 days, which makes the new account
+  a Member of this App only; older codes stay valid until used or expired,
+  since Cloud cannot revoke them.
 - **Secrets.** Keep keys and passwords out of the repo and the Project
   File. Set one from stdin, never as an argument:
   `printf %s "$VALUE" | cloud secrets set <project> <app> STRIPE_KEY`, or
@@ -83,9 +104,12 @@ are, except where this section says otherwise.
 - **Access Tokens for CI.** `cloud tokens create --expires 30d` (after
   `cloud login`) prints a token for `CLOUD_TOKEN`. Every token expires, 90
   days at most, and nothing extends it.
-- **No access requests and no bearer tokens.** `/pending` and
-  `/admin/requests` redirect. `/api` routes work from the signed-in browser
-  only.
+- **Bearer tokens.** `/api` routes take `Authorization: Bearer <token>`
+  as well as the browser's session. A Member gets a token with `cloud
+  app-token <project> <app>`; a script gets a service account in the App's
+  Agents group with `cloud agents create <project> <app> <name>`. A token
+  for another App's client is refused, and a token's own `groups` decide
+  until it expires (15 minutes).
 - **Env at build time.** Plain env reaches the build; secrets never do.
   The App's `env` in the Project File is set on the pod and passed to the
   build, so `vite build` inlines `import.meta.env.VITE_*` values into the
@@ -205,8 +229,8 @@ are, except where this section says otherwise.
   run
   `bun run check && bun run build && bun run typecheck && TEST_DATABASE_URL=<admin url> bun run test && TEST_DATABASE_URL=<admin url> bun run test:e2e`.
   Build before typecheck: `vite build` writes `src/routeTree.gen.ts`, and
-  `tsc` fails on a new route file until it does. The cloud-mode tests need
-  the build and the database; without them they are skipped. A run with
+  `tsc` fails on a new route file until it does. The HTTP tests need the
+  build and the database; without them they are skipped. A run with
   skipped tests is not done. If the browser install or a test fails with
   `ENOSPC`, the temp directory is full: set `TMPDIR` to a directory under
   `$HOME` (`mkdir -p ~/.cache/tmp && export TMPDIR=~/.cache/tmp`) and run it
@@ -224,21 +248,29 @@ page, with its "New item" field, `src/server/items.functions.ts` and `items.serv
 `src/lib/query-keys.ts`. Replace it with the app's own data, but keep the
 tests that check the plumbing passing, pointed at the new code:
 
-- `e2e/auth.spec.ts` (sign-in, access requests), `e2e/realtime.spec.ts`
-  (fan-out to another tab, the resync after a missed event) and
-  `e2e/cloud.spec.ts` (cloud mode) drive the home page through the "New
-  item" label and the `items` and `no-items` test ids. Give the new main
+- `e2e/auth.spec.ts` (sign-in, access requests) and `e2e/realtime.spec.ts`
+  (fan-out to another tab, the resync after a missed event) drive the home
+  page through the "New item" label and the `items` and `no-items` test ids. Give the new main
   page a label and test ids of its own and use them there. These tests
   expect a fresh user to see an empty list; for shared data, wait for the
   list to finish loading instead (a test id on the list's container, which
   is there whether it is empty or not), since other tests' rows are there.
 - `/silent-item` in `e2e/stack.ts` writes a row behind the app's back for
   the resync test. Make it insert into the new table.
-- `src/server/http.server.test.ts`, `cloud.server.test.ts` and
-  `cloud-realtime.server.test.ts` call `/api/items` to check the 401 and
-  403 paths, CSRF, framing, bearer tokens and the connection pool. Point
-  them at an `/api` route of the new app, and change `known` in
+- `src/server/http.server.test.ts` calls `/api/items` to check the 401
+  and 403 paths, CSRF, framing, bearer tokens and Cloud's sign-in contract
+  (a public client in invite mode). Point it at an `/api` route of the new
+  app, and change `known` in
   `src/start.ts` to list it.
+- `e2e/cloud.spec.ts`, `src/server/cloud.server.test.ts` and
+  `cloud-realtime.server.test.ts` check cloud mode, which an App with
+  `signIn: edge` runs (the deprecated `createCloudAuth` behind Cloud's
+  edge): identity only with the edge secret, sign-in through the edge's
+  links, the owner's admin page, realtime and the connection pool on small
+  databases. They call `/api/items`, and `e2e/cloud.spec.ts` drives the
+  home page through the "New item" label and the `items` and `no-items`
+  test ids. Point them at the new route and the new page's label and test
+  ids too.
 - Then delete `/api/items`, `items.functions.ts`, `items.server.ts`,
   `items.server.test.ts` and `itemKeys`, so no dead example is left.
 - Migrations, in two steps. First add the new table to `schema.server.ts`
@@ -255,9 +287,9 @@ tests that check the plumbing passing, pointed at the new code:
 every member sees (a family's shopping list), leave the owner filter out and
 publish to `null`, which reaches every open stream (see Realtime). Published
 to `user.sub`, other members' tabs never see the write while realtime is
-on, because lists then do not poll. "Every member" means everyone who gets
-past sign-in: on a private App, the people on its allow list; on a public
-App, anyone with a homelab account. Keep family-only data in a private App.
+on, because lists then do not poll. "Every member" means everyone
+`requireMember` lets through: the App's Members, on a private App and a
+public one alike. Keep family-only data behind `requireMember`.
 
 Run the full line in "Test locally first" before the push.
 
@@ -328,13 +360,16 @@ calling it done.
 | `@viktorbarzin/metrics` | the process registry, `http_requests_total` and `http_request_duration_seconds`, `/metrics` on METRICS_PORT | `start.ts`, `nitro-plugin.server.ts` |
 | `@viktorbarzin/pg` | the pool (password file re-read per connection), the connection budget, migrations under an advisory lock, the migrate CLI, test databases | `db.server.ts`, `env.server.ts`, `entrypoints/migrate.ts` |
 | `@viktorbarzin/oidc-token` | bearer JWT verification (RS256, issuer, audience, exp) | through `@viktorbarzin/auth` |
-| `@viktorbarzin/auth` | Better Auth sign-in, sessions, membership re-checks, request + approve, CSRF; cloud mode (`createCloudAuth`) | `auth.server.ts`, `routes/api/auth/*`, `start.ts` |
+| `@viktorbarzin/auth` | Better Auth sign-in (a confidential or a public client), sessions, membership re-checks from each person's refresh token, request + approve, invite mode, bearer tokens, CSRF | `auth.server.ts`, `routes/api/auth/*`, `start.ts` |
 | `@viktorbarzin/realtime` | LISTEN/NOTIFY, the SSE hub, the browser client, the query-invalidation hook | `realtime.server.ts`, `routes/api/events.ts`, `routes/index.tsx` |
 | `@viktorbarzin/telemetry` | the Rybbit script (pageviews, replay), product events, Sentry init | `components/telemetry.tsx`, `routes/__root.tsx`, `nitro-plugin.server.ts` |
 
-Only `src/server/env.server.ts` reads `process.env`. It maps the Terraform
-app module's env contract, or Cloud's `CLOUD_*` contract, onto the package
-configs.
+Only `src/server/env.server.ts` reads `process.env`. It maps the platform's
+env contract onto the package configs; the sign-in variables (`OIDC_*`,
+`AUTH_*_GROUP`, `AUTH_MEMBER_GROUPS`, `SIGNUP_MODE`,
+`AUTHENTIK_APPROVER_TOKEN`, `AUTHENTIK_USERS_GROUP_ID`) are the same on
+Cloud and on the Terraform app module, which alone sets
+`OIDC_CLIENT_SECRET`.
 
 The packages keep TanStack Start out of their dependencies: they take a
 `Request` and return a `Response` or data, and this app wires them into

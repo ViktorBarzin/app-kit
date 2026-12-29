@@ -16,6 +16,9 @@
  *
  * It returns the same AppAuth interface as createAppAuth, so app code is the
  * same in both modes.
+ *
+ * Deprecated: Cloud Apps now sign people in themselves on their own client
+ * (createAppAuth). This mode stays for older App builds behind an edge.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { getLogger, type Logger } from "@viktorbarzin/log";
@@ -159,6 +162,11 @@ function withReturn(path: string, returnTo: string): string {
 /**
  * The app's identity layer in cloud mode. `config` is re-read on every call
  * (cheap; the app builds it from the environment).
+ *
+ * @deprecated Cloud gives each App its own sign-in client, and the template
+ * signs people in itself with `createAppAuth` on Cloud too. This stays for
+ * App builds from before that change, which run behind an edge with
+ * `signIn: edge`; a major release removes it once none is left.
  */
 export function createCloudAuth<TExtra extends object = Record<never, never>>(
 	config: () => CloudAuthConfig<TExtra>,
@@ -308,6 +316,8 @@ export function createCloudAuth<TExtra extends object = Record<never, never>>(
 				member: user !== null,
 				admin: user?.admin ?? false,
 				requestedAt: null,
+				// The edge decides who gets in; nobody files a request here.
+				signup: "invite",
 			};
 		},
 		requireAdmin,
@@ -324,6 +334,11 @@ export function createCloudAuth<TExtra extends object = Record<never, never>>(
 			);
 		},
 		async currentMembership() {
+			throw new Error(
+				"membership is decided by the platform edge in cloud mode; use resolveUser",
+			);
+		},
+		async currentMembershipOrNull() {
 			throw new Error(
 				"membership is decided by the platform edge in cloud mode; use resolveUser",
 			);

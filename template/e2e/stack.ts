@@ -30,7 +30,7 @@ const mock = await startMockAuthentik({
 });
 mock.addUser({ username: "guest", email: null, groups: ["Public Guests"] });
 
-// This stack runs the Authentik mode: no Cloud variables from the shell.
+// No Cloud variables from the shell: the app reads only what this sets.
 const inherited: Record<string, string | undefined> = { ...process.env };
 for (const key of Object.keys(inherited))
 	if (key.startsWith("CLOUD_")) delete inherited[key];
@@ -51,7 +51,6 @@ const server = Bun.spawn(
 			OIDC_CLIENT_SECRET: mock.clientSecret,
 			BETTER_AUTH_SECRET: "e2e-secret-0123456789abcdef0123456789abcdef",
 			AUTHENTIK_API_URL: mock.apiUrl,
-			AUTHENTIK_READER_TOKEN: mock.readerToken,
 			AUTHENTIK_APPROVER_TOKEN: mock.approverToken,
 		},
 		stdout: "inherit",

@@ -20,6 +20,9 @@ export interface AuthUser {
 	admin: boolean;
 }
 
+/** How a person who is not a member yet gets in. */
+export type SignupMode = "request" | "open" | "invite";
+
 export interface AccessStatus {
 	signedIn: boolean;
 	username: string | null;
@@ -27,6 +30,8 @@ export interface AccessStatus {
 	admin: boolean;
 	/** Set while an access request is waiting. */
 	requestedAt: string | null;
+	/** The app's sign-up mode, so a page can tell a non-member what to do. */
+	signup: SignupMode;
 }
 
 export interface PendingRequestView {
@@ -41,16 +46,27 @@ export interface GroupNames {
 	users: string;
 	admins: string;
 	agents?: string | null;
+	/**
+	 * More groups whose people are members, never admins: other groups the
+	 * app admits (Cloud passes the ones in effect as AUTH_MEMBER_GROUPS).
+	 */
+	members?: readonly string[];
 }
 
+/**
+ * The provider's admin API, for request mode's approvals only. Membership is
+ * re-checked from each person's own refreshed tokens, so no token here may
+ * read the directory.
+ */
 export interface AuthentikSettings {
-	/** The provider's base URL; `/api/v3` is appended. Null: re-checks fail closed. */
+	/** The provider's base URL; `/api/v3` is appended. Null: approvals fail. */
 	apiUrl: string | null;
-	/** A token that may view users and the users group (membership re-checks). */
-	readerToken: string | null;
-	/** A token that may only add users to the users group (approvals). */
+	/**
+	 * A token that may add users to the users group and see the people who
+	 * asked (request mode). Null in invite and open mode.
+	 */
 	approverToken: string | null;
-	/** The users group's pk; looked up by name when null. */
+	/** The users group's pk; looked up by name with the approver token when null. */
 	usersGroupPk: string | null;
 	timeoutMs?: number;
 }
@@ -59,7 +75,11 @@ export interface OidcClientSettings {
 	/** The provider's `.well-known/openid-configuration` URL. */
 	discoveryUrl: string;
 	clientId: string;
-	clientSecret: string;
+	/**
+	 * A confidential client's secret. Absent or null: a public client, which
+	 * proves itself with PKCE alone (Cloud's per-App clients).
+	 */
+	clientSecret?: string | null;
 }
 
 export interface AppAuthConfig<TExtra extends object = Record<never, never>> {
@@ -68,7 +88,11 @@ export interface AppAuthConfig<TExtra extends object = Record<never, never>> {
 	/** DNS-label slug: cookie prefix, logger prefix and placeholder emails derive from it. */
 	appSlug: string;
 	db: () => AuthDb;
-	/** Exact origins; [0] is Better Auth's baseURL. Also the CSRF allow-list. */
+	/**
+	 * Exact origins. A request on one of them signs in there (Better Auth's
+	 * baseURL, so the OAuth redirect_uri); any other host gets [0]. Also the
+	 * CSRF allow-list.
+	 */
 	publicOrigins: string[];
 	/** Signs session cookies and OAuth state. */
 	betterAuthSecret: string | null;
@@ -99,8 +123,13 @@ export interface AppAuthConfig<TExtra extends object = Record<never, never>> {
 	guestUsername?: string;
 	membershipMaxAgeMs?: number;
 	adminRecheckMaxAgeMs?: number;
-	/** "request": a non-member gets an access_requests row. "open": the provider adds people to the group. */
-	signup: "request" | "open";
+	/**
+	 * "request": a non-member gets an access_requests row. "open": the
+	 * provider adds people to the group. "invite": only people an owner put in
+	 * the groups get in; a non-member is told to ask the owner and files no
+	 * request.
+	 */
+	signup: SignupMode;
 	/**
 	 * Who approves an access request in request mode. "admin" (the default):
 	 * an admin, through `approveRequest`. "auto": the sign-in that files it
@@ -133,14 +162,15 @@ export interface AppAuthConfig<TExtra extends object = Record<never, never>> {
 export const DEFAULTS = {
 	providerId: "authentik",
 	basePath: "/api/auth",
-	scopes: ["openid", "profile", "email"],
+	/** offline_access: the refresh token each membership re-check uses. */
+	scopes: ["openid", "profile", "email", "offline_access"],
 	/** ADR-0001: sessions have an absolute cap of 7 days. */
 	sessionMaxAgeSeconds: 7 * 24 * 60 * 60,
 	/** With sessionIdleSeconds: a session is renewed at most this often. */
 	sessionRenewAfterSeconds: 24 * 60 * 60,
 	clientIpHeader: "x-real-ip",
 	guestUsername: "guest",
-	/** ADR-0001: membership is re-asked after 15 minutes. */
+	/** ADR-0001: membership is re-asked after 15 minutes, from a refreshed token. */
 	membershipMaxAgeMs: 15 * 60 * 1000,
 	adminRecheckMaxAgeMs: 60 * 1000,
 	streamPaths: ["/api/events"],

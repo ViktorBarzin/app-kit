@@ -1,5 +1,7 @@
 /**
- * The built server in cloud mode (`bun run build` first) with a real Postgres
+ * The built server behind Cloud's edge (`signIn: edge`: CLOUD_EDGE_SECRET
+ * and no OIDC client, what every App made before per-App clients gets),
+ * `bun run build` first, with a real Postgres
  * (TEST_DATABASE_URL), on a nano database (connection limit 2): identity
  * from the edge's headers only with the edge secret, sign-in through the
  * edge's links, no access-request pages, realtime off and a pool of one.
