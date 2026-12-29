@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: Draft
+**Status**: Built (2026-12-29)
 
 **Input**: User description: "@viktorbarzin/ui, a shared component library in app-stack used by every first-party app on the default stack, so no app chooses a design and fixes reach all apps." Decisions settled in a grilling session with Viktor on 2026-12-28; terms are defined in `GLOSSARY.md`.
 
@@ -146,7 +146,7 @@ All existing apps on the default stack, except the shop tatkovagradina, are move
 **Adoption**
 
 - **adopt.template**: The App template MUST use the Component library, the App shell and the Page patterns, with no local copies of Components.
-- **adopt.existing-apps**: alexa-assistant, bite-to-watch, fleet-boot, infra-map, trip-reel, wifi, basket, datenight, salsa, ha-fleet-manager, cloud, jobs, tasks, wealth and realestate-crawler MUST use the Component library in the first version.
+- **adopt.existing-apps**: bite-to-watch, fleet-boot, infra-map, trip-reel, wifi, basket, datenight, salsa, ha-fleet-manager, cloud, jobs, tasks, wealth and realestate-crawler MUST use the Component library in the first version. (alexa-assistant was retired on 2026-12-28 before its move.)
 - **adopt.shared-shell**: jobs, datenight, basket, trip-reel, wealth, realestate-crawler and the cloud console MUST replace their own header and navigation with the App shell.
 - **adopt.own-looks**: salsa, tasks, cloud and realestate-crawler MUST keep their current look through Theme overrides.
 - **adopt.raw-colours-converted**: Every fixed colour in a moved app's markup MUST be converted to a Theme colour.
