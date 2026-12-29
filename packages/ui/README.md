@@ -34,6 +34,9 @@ overrides. `theme.css` holds `@source "./"`, so the app's Tailwind build also
 scans this package's built files for their classes. Keep the overrides in
 the app's `src/theme.css`, imported after the library's theme: it is the one
 file where `ui-guard` allows colour values.
+A file the theme cannot reach (another site's shadow root, a canvas or 3D
+scene, a test fixture's image) may hold colours when it says why in a
+comment: `// ui-guard: allow-colours <reason>`.
 
 ```css
 @import "tailwindcss";

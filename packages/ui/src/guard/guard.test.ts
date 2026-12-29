@@ -278,6 +278,28 @@ describe("no-raw-colours", () => {
 		]);
 	});
 
+	test("guard.no-raw-colours: a file marked allow-colours with a reason passes; without a reason it fails", () => {
+		const root = app({
+			"src/overlay.ts": [
+				"// ui-guard: allow-colours the overlay draws in its own shadow root, where the theme does not load",
+				'export const css = "color: #fff; background: rgb(0 0 0 / 0.6)";',
+			].join("\n"),
+			"src/frame.ts": [
+				"/* ui-guard: allow-colours */",
+				'export const grey = "#606060";',
+			].join("\n"),
+			"src/page.tsx":
+				'export const Page = () => <div className="bg-red-500" />;\n',
+		});
+		const found = guard(root);
+		expect(lines(found)).toEqual([
+			"src/frame.ts:1: no-raw-colours",
+			"src/frame.ts:2: no-raw-colours",
+			"src/page.tsx:1: no-raw-colours",
+		]);
+		expect(found[0]?.detail).toContain("needs a reason");
+	});
+
 	test("guard.no-raw-colours: the palette list matches Tailwind's", () => {
 		const css = readFileSync(
 			Bun.resolveSync("tailwindcss/theme.css", import.meta.dir),

@@ -324,6 +324,13 @@ function colourFindings(
 
 const SKIP_DIRS = new Set(["node_modules", "public", "dist"]);
 
+/**
+ * A file the theme cannot reach (a shadow root on another site, a canvas or
+ * 3D scene, a test fixture's image) opts out of no-raw-colours with a
+ * comment naming why: `// ui-guard: allow-colours <reason>`.
+ */
+const ALLOW_COLOURS = /ui-guard:\s*allow-colours\b([^\n*]*)/;
+
 function sourceFiles(dir: string): string[] {
 	const files: string[] = [];
 	for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -350,7 +357,8 @@ export function runGuard(options: GuardOptions): Finding[] {
 	for (const path of sourceFiles(src)) {
 		const file = relative(options.cwd, path).split(sep).join("/");
 		const css = path.endsWith(".css");
-		const text = stripComments(readFileSync(path, "utf8"), css);
+		const raw = readFileSync(path, "utf8");
+		const text = stripComments(raw, css);
 		if (!css && !path.endsWith(".d.ts")) {
 			for (const { name, line } of definedExports(text)) {
 				const specifier = library.get(name);
@@ -363,7 +371,17 @@ export function runGuard(options: GuardOptions): Finding[] {
 				});
 			}
 		}
-		if (path !== theme) {
+		const allow = ALLOW_COLOURS.exec(raw);
+		if (allow && !allow[1]?.trim()) {
+			findings.push({
+				file,
+				line: lineAt(raw, allow.index),
+				rule: "no-raw-colours",
+				detail:
+					"ui-guard: allow-colours needs a reason: say why the theme cannot reach this file",
+			});
+		}
+		if (path !== theme && !allow?.[1]?.trim()) {
 			for (const { offset, detail } of colourFindings(text, themeName)) {
 				findings.push({
 					file,

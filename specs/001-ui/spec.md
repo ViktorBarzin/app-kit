@@ -140,7 +140,7 @@ All existing apps on the default stack, except the shop tatkovagradina, are move
 **Guards in apps**
 
 - **guard.no-local-copies**: An app's checks MUST fail when the app holds its own copy of a library Component.
-- **guard.no-raw-colours**: An app's checks MUST fail when its markup names a fixed colour instead of a Theme colour.
+- **guard.no-raw-colours**: An app's checks MUST fail when its markup names a fixed colour instead of a Theme colour, except in a file that states why the Theme cannot reach it.
 
 **Adoption**
 
