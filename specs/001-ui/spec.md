@@ -126,6 +126,7 @@ All existing apps on the default stack, except the shop tatkovagradina, are move
 - **shell.sidebar-desktop**: On desktop the App shell MUST show the app's navigation items in a sidebar that can be collapsed.
 - **shell.tabbar-phone**: On phones the App shell MUST show the same navigation items as a bottom tab bar, clear of the phone's home indicator.
 - **shell.one-nav-list**: The sidebar and the tab bar MUST be drawn from one list of navigation items the app provides.
+- **shell.phone-tab-marks-page**: On a page whose navigation item stays out of the tab bar, the sidebar MUST mark that item and the tab bar MUST mark the one tab the app names for it, so each view marks exactly one current item.
 - **shell.no-layout-flash**: The first frame on any device MUST already have that device's layout.
 - **shell.toast-clears-tabbar**: On phones a toast MUST appear above the tab bar and cover none of it.
 

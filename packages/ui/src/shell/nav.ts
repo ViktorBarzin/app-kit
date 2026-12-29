@@ -14,6 +14,12 @@ export type NavItem = {
 	to: string;
 	/** The app decides which item is current; the library does not read the URL. */
 	active?: boolean;
+	/**
+	 * The tab bar's current item, when it differs from the sidebar's: on a
+	 * page whose own item has `phone: false`, set it on the phone tab that
+	 * leads there (shell.phone-tab-marks-page). Default: `active`.
+	 */
+	phoneActive?: boolean;
 	/** false keeps the item out of the tab bar. Default true; at most 5 phone items. */
 	phone?: boolean;
 };

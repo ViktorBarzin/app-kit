@@ -32,19 +32,22 @@ export function TabBar({
 			)}
 		>
 			<ul className="flex h-full">
-				{phoneItems.map((item) => (
-					<li key={item.to} className="flex flex-1">
-						<LinkComponent
-							to={item.to}
-							aria-current={item.active ? "page" : undefined}
-							data-active={item.active ? "" : undefined}
-							className="flex min-h-11 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-active:text-foreground"
-						>
-							<item.icon aria-hidden="true" className="size-5" />
-							<span>{item.label}</span>
-						</LinkComponent>
-					</li>
-				))}
+				{phoneItems.map(({ phoneActive, ...item }) => {
+					const current = phoneActive ?? item.active;
+					return (
+						<li key={item.to} className="flex flex-1">
+							<LinkComponent
+								to={item.to}
+								aria-current={current ? "page" : undefined}
+								data-active={current ? "" : undefined}
+								className="flex min-h-11 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-active:text-foreground"
+							>
+								<item.icon aria-hidden="true" className="size-5" />
+								<span>{item.label}</span>
+							</LinkComponent>
+						</li>
+					);
+				})}
 			</ul>
 		</nav>
 	);

@@ -100,6 +100,27 @@ describe("app shell", () => {
 		expect(items[1]?.hasAttribute("aria-current")).toBe(false);
 	});
 
+	test("shell.phone-tab-marks-page: a page reached only from the sidebar marks its own item there and its phone tab in the tab bar", () => {
+		const onSettings: NavItem[] = [
+			{ label: "Home", icon: HomeIcon, to: "/" },
+			{ label: "Account", icon: UserIcon, to: "/account", phoneActive: true },
+			{
+				label: "Settings",
+				icon: SettingsIcon,
+				to: "/settings",
+				active: true,
+				phone: false,
+			},
+		];
+		const view = render(shell({ nav: onSettings }));
+		const current = (el: HTMLElement | null) =>
+			[...(el?.querySelectorAll('[aria-current="page"]') ?? [])].map(
+				(a) => a.textContent,
+			);
+		expect(current(sidebar(view.container))).toEqual(["Settings"]);
+		expect(current(tabBar(view.container))).toEqual(["Account"]);
+	});
+
 	test("shell.tabbar-phone: more than five phone items is refused", () => {
 		const six: NavItem[] = Array.from({ length: 6 }, (_, i) => ({
 			label: `Item ${i}`,

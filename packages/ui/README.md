@@ -76,6 +76,11 @@ An app inside `AppShell` leaves out the wrapper and the Toaster: the shell
 carries `data-app-root` and renders the one Toaster (the template's
 `__root.tsx` shows this).
 
+Each `NavItem` sets `active` on the current page's item. A page whose item
+has `phone: false` (sidebar only) also sets `phoneActive: true` on the tab
+that leads there, so the tab bar marks that tab and the sidebar marks only
+the page's own item.
+
 ## Colour mode
 
 - No `data-theme` on `<html>`: the page follows the device through

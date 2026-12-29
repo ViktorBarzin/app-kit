@@ -1,5 +1,13 @@
 # @viktorbarzin/ui
 
+## 0.1.2
+
+- `NavItem.phoneActive`: the tab bar's current item when it differs from
+  the sidebar's. On a page whose own item has `phone: false`, set it on the
+  phone tab that leads there; the sidebar then marks only the page's item.
+  Before, an app had to mark both items `active`, and the sidebar showed
+  two current items (shell.phone-tab-marks-page).
+
 ## 0.1.1
 
 - `ui-guard`: a file the theme cannot reach opts out of `no-raw-colours`
