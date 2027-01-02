@@ -209,10 +209,9 @@ function componentDeclarations(text: string, tsx: boolean): Set<string> {
 			names.add(m[1] as string);
 	}
 	for (const m of text.matchAll(VALUE_DECLARATION)) {
-		const value = text.slice(
-			(m.index ?? 0) + m[0].length,
-			(m.index ?? 0) + m[0].length + 400,
-		);
+		// No length cap: afterParens stops at the matching `)`, and a long
+		// inline-typed parameter list must still count (guard.no-local-copies).
+		const value = text.slice((m.index ?? 0) + m[0].length);
 		if (WRAPPER.test(value) || (elements && isFunctionValue(value)))
 			names.add(m[1] as string);
 	}
@@ -300,13 +299,14 @@ const COLOUR_FUNCTION = "(?:rgba?|hsla?|oklch|oklab|hwb)\\(";
 /**
  * An arbitrary value holding a colour anywhere inside, with Tailwind's "_"
  * for spaces: bg-[#fff], bg-[rgb(0_0_0/0.5)], shadow-[0_0_0_1px_rgb(0_0_0/0.1)].
+ * A url(#id) fragment reference is not a colour, even when the id is hex letters.
  */
 const ARBITRARY_CLASS = new RegExp(
-	`(?<![\\w-])[a-z][a-z0-9-]*-\\[(?:[^\\]\\s]*?[_,(:])?(?:#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z])|${COLOUR_FUNCTION})[^\\]\\s]*\\]${OPACITY}`,
+	`(?<![\\w-])[a-z][a-z0-9-]*-\\[(?:[^\\]\\s]*?[_,(:])?(?:(?<!url\\()#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z])|${COLOUR_FUNCTION})[^\\]\\s]*\\]${OPACITY}`,
 	"g",
 );
 const HEX =
-	/(?<![\w&#/-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
+	/(?<![\w&#/-])(?<!url\()#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
 const FUNCTION = /(?<![\w.$-])(rgba?|hsla?|oklch|oklab|hwb)\(/g;
 
 /** The theme utility to use instead, when the swap is obvious. */

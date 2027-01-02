@@ -21,8 +21,10 @@ New:
 Changed behaviour:
 
 - On phones every Button size, Input, SelectTrigger, NativeSelect and
-  Toggle is at least 44px tall, and icon buttons are 44px square;
-  Checkbox and Switch keep their drawn size with a 44px tap area
+  Toggle is at least 44px tall, and icon buttons and Toggles are at least
+  44px wide; Checkbox, Switch, RadioGroup items and the Slider thumb keep
+  their drawn size with a 44px tap area. NativeSelect and Input keep 16px
+  text on phones, so iOS Safari does not zoom on focus
   (library.phone-controls). Desktop sizes are unchanged.
 - Dialog and AlertDialog content is never taller than the screen and
   scrolls inside it; Sheet pads the safe-area insets on the edges it
@@ -40,14 +42,16 @@ Changed behaviour:
 - `ui-guard` finds colours inside arbitrary values with underscores, such as
   `shadow-[0_1px_2px_rgb(0_0_0/0.1)]`, and its local-copy check counts only
   React components, so a class, enum or type with a library name passes.
+  A `url(#id)` reference, such as `fill-[url(#grad)]`, is not a colour.
 
 What an app removes when it takes 0.2 (adopt.no-workarounds):
 
 - Its own More page or menu for navigation that did not fit the tab bar:
   list every item in `nav`, and keep `phone: false` only for items that
   belong on desktop alone.
-- Safe-area padding on `<body>`, the app root or the sidebar wrapper, and
-  top inset offsets on sticky bars.
+- Safe-area padding on `<body>`, the app root or the sidebar wrapper. Sticky
+  bars keep their `top-[env(safe-area-inset-top)]` offset: the document
+  scrolls, so the page's top padding does not move where they stick.
 - `max-md:min-h-11`, `max-md:min-w-11` or `PHONE_TARGET` on library
   Buttons, Inputs, SelectTriggers and `buttonVariants` links.
 - `role="heading"` or an inner `<h2>` on `CardTitle` and `EmptyTitle`.

@@ -298,6 +298,7 @@ describe("no-raw-colours", () => {
 				'const b = "shadow-[0_0_0_1px_rgb(0_0_0/0.1)] fill-[oklch(0.5_0.1_200)]";',
 				'const c = "shadow-[0_1px_2px_#0003] bg-[linear-gradient(to_right,#fff,var(--x))]";',
 				'const d = "bg-[var(--brand)] shadow-[0_0_0_1px_var(--ring)] grid-cols-[1fr_2fr]";',
+				'const e = "mask-[url(#fade)] fill-[url(#grad)] clip-path-[url(#cafe)]";',
 			].join("\n"),
 		});
 		expect(

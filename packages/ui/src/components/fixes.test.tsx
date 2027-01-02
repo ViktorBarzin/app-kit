@@ -16,10 +16,12 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog.js";
 import { Drawer, DrawerContent } from "./ui/drawer.js";
 import { Empty, EmptyTitle } from "./ui/empty.js";
 import { Input } from "./ui/input.js";
+import { NativeSelect } from "./ui/native-select.js";
 import { Select, SelectTrigger, SelectValue } from "./ui/select.js";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet.js";
 import { Switch } from "./ui/switch.js";
 import { Textarea } from "./ui/textarea.js";
+import { Toggle } from "./ui/toggle.js";
 
 withDom();
 
@@ -72,6 +74,20 @@ describe("library.phone-controls", () => {
 		}
 	});
 
+	test("library.phone-controls: every Toggle size is 44px square at least on phones and keeps its stock size", () => {
+		const stock = { default: "h-8", sm: "h-7", lg: "h-9" } as const;
+		for (const size of ["default", "sm", "lg"] as const) {
+			const { getByRole, unmount } = render(
+				<Toggle size={size} aria-label="Bold" />,
+			);
+			const c = classesOf(getByRole("button"));
+			expect(c).toContain("max-md:min-h-11");
+			expect(c).toContain("max-md:min-w-11");
+			expect(c).toContain(stock[size]);
+			unmount();
+		}
+	});
+
 	test("library.phone-controls: Input and SelectTrigger are 44px tall on phones, Textarea already is", () => {
 		render(
 			<>
@@ -101,6 +117,21 @@ describe("library.phone-controls", () => {
 		const textarea = classesOf(slot("textarea"));
 		expect(textarea).toContain("min-h-16");
 		expect(textarea).not.toContain("max-md:min-h-11");
+	});
+
+	test("library.phone-controls: Input and NativeSelect keep 16px text on phones so iOS Safari does not zoom on focus", () => {
+		render(
+			<>
+				<Input aria-label="Name" />
+				<NativeSelect aria-label="Kind" />
+			</>,
+		);
+		for (const name of ["input", "native-select"]) {
+			const c = classesOf(slot(name));
+			expect(c).toContain("text-base");
+			expect(c).toContain("md:text-sm");
+			expect(c).not.toContain("text-sm");
+		}
 	});
 
 	test("library.phone-controls: Checkbox and Switch keep their drawn size and get a 44px hit area on phones", async () => {

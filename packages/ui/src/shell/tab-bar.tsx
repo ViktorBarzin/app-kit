@@ -64,7 +64,7 @@ export function TabBar({
 	className?: string;
 }) {
 	const [open, setOpen] = useState(false);
-	const { tabs, more } = splitPhoneItems(items, footer != null);
+	const { tabs, more } = splitPhoneItems(items, Boolean(footer));
 	const moreCurrent = more?.some(isCurrent) === true;
 	const closeOnLink = (event: MouseEvent) => {
 		if (event.target instanceof Element && event.target.closest("a[href]")) {
@@ -120,7 +120,7 @@ export function TabBar({
 					<SheetContent
 						side="bottom"
 						data-slot="tab-bar-more-sheet"
-						className="gap-0 pb-[env(safe-area-inset-bottom)]"
+						className="gap-0"
 						onClick={closeOnLink}
 					>
 						<SheetHeader>
@@ -149,7 +149,7 @@ export function TabBar({
 								})}
 							</ul>
 						) : null}
-						{footer != null ? (
+						{footer ? (
 							<div data-slot="tab-bar-more-footer" className="border-t p-2">
 								{footer}
 							</div>

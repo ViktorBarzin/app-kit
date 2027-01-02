@@ -90,8 +90,9 @@ phone sheet, closes it. Keep `phone: false` only for items that belong on
 desktop alone.
 
 The shell clears the phone's notch and home indicator itself: do not pad
-`<body>`, the app root or the sidebar wrapper for the safe-area insets, and
-do not give sticky bars a top inset offset. A page shorter than the screen
+`<body>`, the app root or the sidebar wrapper for the safe-area insets. The
+document scrolls, so a sticky bar sticks at the top of the screen: keep its
+`top-[env(safe-area-inset-top)]` offset. A page shorter than the screen
 does not scroll, and the page box can shrink below its content's width, so
 a wide table scrolls inside the page.
 
