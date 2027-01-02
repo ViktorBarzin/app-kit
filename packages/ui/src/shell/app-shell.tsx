@@ -26,6 +26,17 @@ const TABBAR_HEIGHT =
 	"[--ui-tabbar-height:calc(4rem+env(safe-area-inset-bottom))] md:[--ui-tabbar-height:0px]";
 
 /**
+ * The page box's classes. The bottom padding clears the tab bar; the top
+ * padding clears the notch on phones (shell.safe-areas). Both are padding
+ * inside the box, which the min-h-svh wrapper stretches, so a short page
+ * stays one screen tall; apps must not pad <body> for the insets. min-w-0 lets wide content, such as a
+ * table, scroll inside the page instead of widening it
+ * (shell.no-sideways-scroll).
+ */
+const INSET =
+	"min-w-0 pb-(--ui-tabbar-height) max-md:pt-[env(safe-area-inset-top)]";
+
+/**
  * The app's frame. One nav list feeds a sidebar that collapses to icons on
  * desktop and a bottom tab bar on phones; CSS breakpoints pick the view, so
  * the first frame is right on every device (shell.no-layout-flash). It
@@ -43,6 +54,7 @@ export function AppShell({
 	nav,
 	LinkComponent,
 	sidebarFooter,
+	moreLabel,
 	defaultOpen = true,
 	children,
 }: {
@@ -50,8 +62,13 @@ export function AppShell({
 	appName: ReactNode;
 	nav: NavItem[];
 	LinkComponent: LinkComponent;
-	/** The bottom of the sidebar, for example the account menu or ModeSwitch. */
+	/**
+	 * The bottom of the sidebar, for example the account menu or ModeSwitch.
+	 * On phones it sits at the end of the More tab's sheet (shell.more-tab).
+	 */
 	sidebarFooter?: ReactNode;
+	/** The phone tab bar's More tab label and sheet title. Default "More". */
+	moreLabel?: string;
 	/** Whether the desktop sidebar starts expanded. */
 	defaultOpen?: boolean;
 	children: ReactNode;
@@ -94,10 +111,13 @@ export function AppShell({
 					) : null}
 					<SidebarRail />
 				</Sidebar>
-				<SidebarInset className="pb-(--ui-tabbar-height)">
-					{children}
-				</SidebarInset>
-				<TabBar items={nav} LinkComponent={LinkComponent} />
+				<SidebarInset className={INSET}>{children}</SidebarInset>
+				<TabBar
+					items={nav}
+					LinkComponent={LinkComponent}
+					footer={sidebarFooter}
+					moreLabel={moreLabel}
+				/>
 			</SidebarProvider>
 			<Toaster
 				offset={{ bottom: "calc(var(--ui-tabbar-height) + 24px)" }}

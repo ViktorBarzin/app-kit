@@ -149,7 +149,7 @@
     },
     "packages/ui": {
       "name": "@viktorbarzin/ui",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "bin": {
         "ui-guard": "./bin/ui-guard.js",
       },

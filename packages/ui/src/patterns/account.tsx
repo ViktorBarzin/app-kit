@@ -26,7 +26,7 @@ import { Spinner } from "../components/ui/spinner.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { cn } from "../lib/utils.js";
 import type { LinkComponent } from "../shell/nav.js";
-import { PHONE_TARGET, reason } from "./tap.js";
+import { reason } from "./tap.js";
 
 /*
  * Links styled as buttons take buttonVariants on the anchor itself: Base UI's
@@ -91,7 +91,7 @@ export function SignInPage({
 	/** Below the card, for example the terms. */
 	footer?: ReactNode;
 } & SignIn) {
-	const className = cn("w-full", PHONE_TARGET);
+	const className = "w-full";
 	const content = (
 		<>
 			<LogInIcon aria-hidden="true" />
@@ -102,8 +102,9 @@ export function SignInPage({
 		<AuthLayout appName={appName} logo={logo}>
 			<Card>
 				<CardHeader className="text-center">
-					<CardTitle className="text-xl">
-						<h1>{title}</h1>
+					{/* CardTitle is an h2 (library.titles-are-headings); aria-level makes it the page's one h1. */}
+					<CardTitle className="text-xl" aria-level={1}>
+						{title}
 					</CardTitle>
 					<CardDescription>{description}</CardDescription>
 				</CardHeader>
@@ -142,11 +143,7 @@ function SignOutButton({
 	return (
 		<a
 			href={href}
-			className={cn(
-				buttonVariants({ variant: "outline" }),
-				"w-full",
-				PHONE_TARGET,
-			)}
+			className={cn(buttonVariants({ variant: "outline" }), "w-full")}
 		>
 			{label}
 		</a>
@@ -212,8 +209,9 @@ export function RequestAccessPage({
 		<AuthLayout appName={appName} logo={logo}>
 			<Card>
 				<CardHeader className="text-center">
-					<CardTitle className="text-xl">
-						<h1>{title}</h1>
+					{/* CardTitle is an h2 (library.titles-are-headings); aria-level makes it the page's one h1. */}
+					<CardTitle className="text-xl" aria-level={1}>
+						{title}
 					</CardTitle>
 					<CardDescription>
 						{text ??
@@ -247,11 +245,7 @@ export function RequestAccessPage({
 								</p>
 							) : null}
 							<Field>
-								<Button
-									type="submit"
-									disabled={sending}
-									className={PHONE_TARGET}
-								>
+								<Button type="submit" disabled={sending}>
 									{sending ? <Spinner /> : null}
 									{submitLabel}
 								</Button>
@@ -306,9 +300,7 @@ export function WaitingPage({
 							<EmptyMedia variant="icon">
 								<ClockIcon aria-hidden="true" />
 							</EmptyMedia>
-							<EmptyTitle>
-								<h1>{title}</h1>
-							</EmptyTitle>
+							<EmptyTitle aria-level={1}>{title}</EmptyTitle>
 							<EmptyDescription>
 								{text ??
 									(requestedAt
@@ -387,16 +379,11 @@ export function NotFound({
 					<EmptyMedia variant="icon">
 						<FileQuestionIcon aria-hidden="true" />
 					</EmptyMedia>
-					<EmptyTitle>
-						<h1>{title}</h1>
-					</EmptyTitle>
+					<EmptyTitle aria-level={1}>{title}</EmptyTitle>
 					<EmptyDescription>{text}</EmptyDescription>
 				</EmptyHeader>
 				<EmptyContent>
-					<LinkComponent
-						to={homeTo}
-						className={cn(buttonVariants(), PHONE_TARGET)}
-					>
+					<LinkComponent to={homeTo} className={buttonVariants()}>
 						{homeLabel}
 					</LinkComponent>
 				</EmptyContent>

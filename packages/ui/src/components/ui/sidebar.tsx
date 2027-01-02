@@ -187,13 +187,24 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          // shell.safe-areas: no p-0, which dropped the sheet's safe-area padding.
+          className="w-(--sidebar-width) bg-sidebar text-sidebar-foreground [&>button]:hidden"
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
             } as React.CSSProperties
           }
           side={side}
+          // shell.phone-menu-closes: following a link in the phone sheet
+          // closes it, so the new page is not hidden behind the menu.
+          onClick={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest("a[href]")
+            ) {
+              setOpenMobile(false)
+            }
+          }}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Sidebar</SheetTitle>

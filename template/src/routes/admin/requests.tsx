@@ -103,7 +103,6 @@ function RequestsPage() {
 										<Button
 											onClick={() => approve(request.sub)}
 											disabled={busy !== null}
-											className="max-md:min-h-11"
 										>
 											{busy === request.sub ? <Spinner /> : null}
 											Approve

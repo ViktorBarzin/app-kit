@@ -24,6 +24,8 @@ type Shot = {
 	pattern: string;
 	query?: string;
 	act?: (page: Page) => Promise<void>;
+	/** Only at these widths; default every width. */
+	widths?: number[];
 };
 
 const SHOTS: Shot[] = [
@@ -58,6 +60,25 @@ const SHOTS: Shot[] = [
 	{ name: "waiting", pattern: "waiting" },
 	{ name: "empty", pattern: "empty" },
 	{ name: "not-found", pattern: "not-found" },
+	{
+		// shell.more-tab: the phone tab bar's More sheet, open.
+		name: "more-sheet",
+		pattern: "dashboard",
+		widths: [390],
+		act: async (page) => {
+			await page.getByRole("button", { name: "More" }).click();
+			await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
+		},
+	},
+	{ name: "form-controls", pattern: "form-controls" },
+	{
+		name: "form-controls-popover",
+		pattern: "form-controls",
+		act: async (page) => {
+			await page.getByRole("button", { name: "About sync" }).click();
+			await expect(page.getByRole("dialog", { name: "Sync" })).toBeVisible();
+		},
+	},
 ];
 
 for (const size of WIDTHS) {
@@ -65,7 +86,9 @@ for (const size of WIDTHS) {
 		test.describe(`${size.width} px ${theme}`, () => {
 			test.use({ viewport: size, colorScheme: theme });
 
-			for (const shot of SHOTS) {
+			for (const shot of SHOTS.filter(
+				(s) => !s.widths || s.widths.includes(size.width),
+			)) {
 				test(`library.visual-checks: ${shot.name} at ${size.width} px, ${theme}`, async ({
 					page,
 				}) => {

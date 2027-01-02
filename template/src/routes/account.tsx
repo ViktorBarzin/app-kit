@@ -32,7 +32,7 @@ function AccountPage() {
 							href={status.signOutUrl}
 							className={cn(
 								buttonVariants({ variant: "outline" }),
-								"self-start max-md:min-h-11",
+								"self-start",
 							)}
 						>
 							Sign out

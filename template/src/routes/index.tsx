@@ -95,13 +95,8 @@ function Items({ status }: { status: PageAccess }) {
 						value={title}
 						maxLength={200}
 						onChange={(event) => setTitle(event.target.value)}
-						className="max-md:min-h-11"
 					/>
-					<Button
-						type="submit"
-						disabled={add.isPending}
-						className="max-md:min-h-11"
-					>
+					<Button type="submit" disabled={add.isPending}>
 						Add
 					</Button>
 				</form>

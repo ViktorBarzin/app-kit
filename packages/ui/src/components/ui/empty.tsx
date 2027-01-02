@@ -54,9 +54,11 @@ function EmptyMedia({
   )
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
+// library.titles-are-headings: an <h2>, so a screen reader lists it; Tailwind's
+// preflight resets h2 size, weight and margin, so it looks as the stock <div>.
+function EmptyTitle({ className, ...props }: React.ComponentProps<"h2">) {
   return (
-    <div
+    <h2
       data-slot="empty-title"
       className={cn(
         "font-heading text-sm font-medium tracking-tight",

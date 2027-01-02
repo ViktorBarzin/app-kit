@@ -14,7 +14,8 @@ under Bun). Numbers below come from those files.
 - Alternatives: Radix (about 30 KB gz lighter on a six-popup page, 55.9 vs 85.7 KB);
   React Aria (best touch and i18n, furthest from the apps' shadcn code). Viktor chose Base UI.
 - Cost: 104 `asChild` uses in the apps change to `render`; a codemod does it. Base UI link
-  buttons need `nativeButton={false}` (stock/NOTES.md).
+  buttons are the app's link with `buttonVariants()` as its class: `render={<a />}` with
+  `nativeButton={false}` gives the `<a>` `role="button"`, so it is no longer found as a link.
 
 ## Whole kits: none fits
 

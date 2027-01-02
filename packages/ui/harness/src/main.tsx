@@ -12,8 +12,25 @@ import {
 	FieldDescription,
 	FieldLabel,
 	Input,
+	Label,
+	NativeSelect,
+	NativeSelectOption,
+	Popover,
+	PopoverContent,
+	PopoverDescription,
+	PopoverHeader,
+	PopoverTitle,
+	PopoverTrigger,
+	Progress,
+	ProgressLabel,
+	ProgressValue,
+	RadioGroup,
+	RadioGroupItem,
+	Slider,
 	Switch,
 	Textarea,
+	ToggleGroup,
+	ToggleGroupItem,
 } from "@viktorbarzin/ui";
 import {
 	type ChartConfig,
@@ -299,6 +316,76 @@ function Settings() {
 	);
 }
 
+/** The form controls added in 0.2 (library.form-controls), in one section. */
+function FormControls() {
+	return (
+		<Shell active="Settings">
+			<PageHeader title="Form controls" />
+			<div className="flex flex-col gap-6 p-4 md:p-6">
+				<SettingsSection title="Preferences">
+					<Field>
+						<FieldLabel htmlFor="store">Store</FieldLabel>
+						<NativeSelect id="store" defaultValue="north">
+							<NativeSelectOption value="north">
+								North market
+							</NativeSelectOption>
+							<NativeSelectOption value="south">
+								South market
+							</NativeSelectOption>
+						</NativeSelect>
+					</Field>
+					<Field>
+						<FieldLabel>Range</FieldLabel>
+						<ToggleGroup
+							aria-label="Range"
+							defaultValue={["7"]}
+							variant="outline"
+						>
+							<ToggleGroupItem value="7">7 days</ToggleGroupItem>
+							<ToggleGroupItem value="30">30 days</ToggleGroupItem>
+							<ToggleGroupItem value="90">90 days</ToggleGroupItem>
+						</ToggleGroup>
+					</Field>
+					<Field>
+						<FieldLabel>Volume</FieldLabel>
+						<Slider aria-label="Volume" defaultValue={[40]} />
+					</Field>
+					<Field>
+						<FieldLabel>Language</FieldLabel>
+						<RadioGroup aria-label="Language" defaultValue="en">
+							<Field orientation="horizontal">
+								<RadioGroupItem id="lang-en" value="en" />
+								<Label htmlFor="lang-en">English</Label>
+							</Field>
+							<Field orientation="horizontal">
+								<RadioGroupItem id="lang-bg" value="bg" />
+								<Label htmlFor="lang-bg">Bulgarian</Label>
+							</Field>
+						</RadioGroup>
+					</Field>
+					<Progress value={60}>
+						<ProgressLabel>Upload</ProgressLabel>
+						<ProgressValue />
+					</Progress>
+					<Popover>
+						<PopoverTrigger render={<Button variant="outline" />}>
+							About sync
+						</PopoverTrigger>
+						<PopoverContent>
+							<PopoverHeader>
+								<PopoverTitle>Sync</PopoverTitle>
+								<PopoverDescription>
+									Changes reach your other devices within a minute.
+								</PopoverDescription>
+							</PopoverHeader>
+						</PopoverContent>
+					</Popover>
+				</SettingsSection>
+			</div>
+		</Shell>
+	);
+}
+
 /** Every pattern the harness draws, by its ?pattern= name. */
 const PATTERNS: Record<string, (params: URLSearchParams) => ReactNode> = {
 	dashboard: () => <DashboardPage />,
@@ -307,6 +394,7 @@ const PATTERNS: Record<string, (params: URLSearchParams) => ReactNode> = {
 		<ProjectsPage selectedId={params.get("id") ?? "p1"} />
 	),
 	settings: () => <Settings />,
+	"form-controls": () => <FormControls />,
 	"sign-in": () => (
 		<SignInPage
 			appName={APP_NAME}

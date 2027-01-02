@@ -41,7 +41,6 @@ import {
 	TableRow,
 } from "./components/ui/table.js";
 import { cn } from "./lib/utils.js";
-import { PHONE_ICON_TARGET, PHONE_TARGET } from "./patterns/tap.js";
 
 /** The table features DataTable registers; column definitions are typed by them. */
 export const dataTableFeatures = tableFeatures({
@@ -85,7 +84,7 @@ export function DataTableColumnHeader<
 		<Button
 			variant="ghost"
 			size="sm"
-			className={cn("-ml-2.5", PHONE_TARGET, className)}
+			className={cn("-ml-2.5", className)}
 			onClick={() => column.toggleSorting(sorted === "asc")}
 		>
 			{title}
@@ -188,7 +187,7 @@ export function DataTable<TData extends RowData>({
 					<Button
 						variant="outline"
 						size="icon"
-						className={cn("hidden size-8 lg:flex", PHONE_ICON_TARGET)}
+						className="hidden size-8 lg:flex"
 						onClick={() => table.setPageIndex(0)}
 						disabled={!table.getCanPreviousPage()}
 					>
@@ -198,7 +197,7 @@ export function DataTable<TData extends RowData>({
 					<Button
 						variant="outline"
 						size="icon"
-						className={cn("size-8", PHONE_ICON_TARGET)}
+						className="size-8"
 						onClick={() => table.previousPage()}
 						disabled={!table.getCanPreviousPage()}
 					>
@@ -208,7 +207,7 @@ export function DataTable<TData extends RowData>({
 					<Button
 						variant="outline"
 						size="icon"
-						className={cn("size-8", PHONE_ICON_TARGET)}
+						className="size-8"
 						onClick={() => table.nextPage()}
 						disabled={!table.getCanNextPage()}
 					>
@@ -218,7 +217,7 @@ export function DataTable<TData extends RowData>({
 					<Button
 						variant="outline"
 						size="icon"
-						className={cn("hidden size-8 lg:flex", PHONE_ICON_TARGET)}
+						className="hidden size-8 lg:flex"
 						onClick={() => table.setPageIndex(table.getPageCount() - 1)}
 						disabled={!table.getCanNextPage()}
 					>

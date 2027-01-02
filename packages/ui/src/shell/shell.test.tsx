@@ -8,17 +8,24 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
-import { HomeIcon, InboxIcon, SettingsIcon, UserIcon } from "lucide-react";
+import {
+	BellIcon,
+	HomeIcon,
+	InboxIcon,
+	SettingsIcon,
+	StarIcon,
+	UserIcon,
+} from "lucide-react";
 import type { ComponentProps } from "react";
 import { renderToString } from "react-dom/server";
 import { toast } from "sonner";
+import { SidebarTrigger } from "../components/ui/sidebar.js";
 import { withDom } from "../testdata/dom.js";
 import {
 	AppShell,
 	type LinkComponent,
 	type NavItem,
 	PageHeader,
-	TabBar,
 } from "./index.js";
 
 withDom();
@@ -121,26 +128,242 @@ describe("app shell", () => {
 		expect(current(tabBar(view.container))).toEqual(["Account"]);
 	});
 
-	test("shell.tabbar-phone: more than five phone items is refused", () => {
-		const six: NavItem[] = Array.from({ length: 6 }, (_, i) => ({
+	test("shell.more-tab: more than five phone items puts the rest in a More sheet, phone: false items stay out", async () => {
+		const many: NavItem[] = [
+			...Array.from({ length: 6 }, (_, i) => ({
+				label: `Item ${i}`,
+				icon: HomeIcon,
+				to: `/${i}`,
+			})),
+			{ label: "Hidden", icon: StarIcon, to: "/hidden", phone: false },
+		];
+		const view = render(shell({ nav: many }));
+		const bar = tabBar(view.container) as HTMLElement;
+		expect(
+			within(bar)
+				.getAllByRole("link")
+				.map((a) => a.textContent),
+		).toEqual(["Item 0", "Item 1", "Item 2", "Item 3"]);
+		const more = within(bar).getByRole("button", { name: "More" });
+		expect(more.className).toContain("min-h-11");
+		expect(more.querySelector("svg")).not.toBeNull();
+		fireEvent.click(more);
+		const sheet = await view.findByRole("dialog");
+		const rows = within(sheet).getAllByRole("link");
+		expect(rows.map((a) => a.textContent)).toEqual(["Item 4", "Item 5"]);
+		for (const a of rows) expect(a.className).toContain("min-h-11");
+		expect(within(sheet).queryByText("Hidden")).toBeNull();
+	});
+
+	test("shell.more-tab: a sidebar footer puts More in the tab bar with the footer in its sheet, under a custom label", async () => {
+		const view = render(
+			shell({
+				sidebarFooter: <button type="button">Sign out</button>,
+				moreLabel: "Menu",
+			}),
+		);
+		const bar = tabBar(view.container) as HTMLElement;
+		expect(
+			within(bar)
+				.getAllByRole("link")
+				.map((a) => a.textContent),
+		).toEqual(["Home", "Inbox", "Account"]);
+		fireEvent.click(within(bar).getByRole("button", { name: "Menu" }));
+		const sheet = await view.findByRole("dialog");
+		expect(
+			within(sheet).getByRole("button", { name: "Sign out" }),
+		).toBeDefined();
+		expect(within(sheet).queryAllByRole("link")).toEqual([]);
+	});
+
+	test("shell.more-tab: without overflow or footer the tab bar has no More tab", () => {
+		const view = render(shell());
+		const bar = tabBar(view.container) as HTMLElement;
+		expect(within(bar).queryByRole("button")).toBeNull();
+		expect(within(bar).getAllByRole("link").length).toBe(3);
+	});
+
+	test("shell.more-tab: More is the marked tab when an item in its sheet is current", async () => {
+		const onLast: NavItem[] = Array.from({ length: 6 }, (_, i) => ({
+			label: `Item ${i}`,
+			icon: BellIcon,
+			to: `/${i}`,
+			// Item 0 carries phoneActive too; More must win and be the only mark.
+			active: i === 5,
+			phoneActive: i === 0 ? true : undefined,
+		}));
+		const view = render(shell({ nav: onLast }));
+		const bar = tabBar(view.container) as HTMLElement;
+		const marked = [...bar.querySelectorAll('[aria-current="page"]')];
+		expect(marked.map((el) => el.textContent)).toEqual(["More"]);
+		const more = within(bar).getByRole("button", { name: "More" });
+		expect(more.hasAttribute("data-active")).toBe(true);
+		expect(bar.querySelectorAll("[data-active]").length).toBe(1);
+		fireEvent.click(more);
+		const sheet = await view.findByRole("dialog");
+		const row = within(sheet).getByRole("link", { name: "Item 5" });
+		expect(row.getAttribute("aria-current")).toBe("page");
+	});
+
+	test("shell.phone-menu-closes: following a link in the More sheet closes it", async () => {
+		const many: NavItem[] = Array.from({ length: 6 }, (_, i) => ({
 			label: `Item ${i}`,
 			icon: HomeIcon,
 			to: `/${i}`,
 		}));
-		const hide = console.error;
-		console.error = () => {};
-		try {
-			expect(() => render(<TabBar items={six} LinkComponent={Link} />)).toThrow(
-				/at most 5/,
-			);
-		} finally {
-			console.error = hide;
+		const view = render(
+			shell({ nav: many, sidebarFooter: <a href="/account">Account</a> }),
+		);
+		const bar = tabBar(view.container) as HTMLElement;
+		for (const name of ["Item 5", "Account"]) {
+			fireEvent.click(within(bar).getByRole("button", { name: "More" }));
+			const sheet = await view.findByRole("dialog");
+			fireEvent.click(within(sheet).getByRole("link", { name }));
+			await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
 		}
-		// phone: false items do not count toward the five.
-		const seven = [...six.slice(0, 5), { ...nav[3], phone: false } as NavItem];
-		expect(() =>
-			render(<TabBar items={seven} LinkComponent={Link} />),
-		).not.toThrow();
+	});
+
+	test("shell.phone-menu-closes: the sidebar's own phone sheet closes when a nav link in it is followed", async () => {
+		const width = window.innerWidth;
+		Object.defineProperty(window, "innerWidth", {
+			value: 400,
+			configurable: true,
+		});
+		try {
+			const view = render(
+				<AppShell appName="Example" nav={nav} LinkComponent={Link}>
+					<SidebarTrigger data-testid="menu" />
+				</AppShell>,
+			);
+			fireEvent.click(await view.findByTestId("menu"));
+			const sheet = await view.findByRole("dialog");
+			expect(sheet.getAttribute("data-mobile")).toBe("true");
+			fireEvent.click(within(sheet).getByRole("link", { name: "Settings" }));
+			await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+		} finally {
+			Object.defineProperty(window, "innerWidth", {
+				value: width,
+				configurable: true,
+			});
+		}
+	});
+
+	test("shell.safe-areas: the sidebar's phone sheet keeps the sheet's safe-area padding", async () => {
+		const width = window.innerWidth;
+		Object.defineProperty(window, "innerWidth", {
+			value: 400,
+			configurable: true,
+		});
+		try {
+			const view = render(
+				<AppShell appName="Example" nav={nav} LinkComponent={Link}>
+					<SidebarTrigger data-testid="menu" />
+				</AppShell>,
+			);
+			fireEvent.click(await view.findByTestId("menu"));
+			const sheet = await view.findByRole("dialog");
+			const classes = sheet.className.split(" ");
+			for (const edge of ["pt", "pr", "pb", "pl"]) {
+				expect(
+					classes.some((c) => c.startsWith(`${edge}-(--sheet-safe-`)),
+				).toBe(true);
+			}
+		} finally {
+			Object.defineProperty(window, "innerWidth", {
+				value: width,
+				configurable: true,
+			});
+		}
+	});
+
+	test("shell.safe-areas: the page clears the notch on phones and a short page fits the screen", async () => {
+		const view = render(shell());
+		const wrapper = view.container.querySelector<HTMLElement>(
+			'[data-slot="sidebar-wrapper"]',
+		) as HTMLElement;
+		const main = view.container.querySelector<HTMLElement>(
+			'[data-slot="sidebar-inset"]',
+		) as HTMLElement;
+		const mainClasses = main.className.split(" ");
+		expect(mainClasses).toContain("max-md:pt-[env(safe-area-inset-top)]");
+		const css = await cssFor(mainClasses);
+		const phoneTop =
+			/@media \(width < 48rem\)\s*\{\s*[^{}]+\{\s*padding-top: env\(safe-area-inset-top\);/;
+		expect(phoneTop.test(css)).toBe(true);
+		// The wrapper is the only box holding the screen height; the insets are
+		// padding inside the page box (border-box from preflight), which the
+		// wrapper stretches, so they never add to 100svh.
+		expect(wrapper.className.split(" ")).toContain("min-h-svh");
+		expect(main.parentElement).toBe(wrapper);
+		expect(mainClasses.some((c) => /^(max-md:|md:)?(min-)?h-/.test(c))).toBe(
+			false,
+		);
+		const preflight = await cssFor([]);
+		expect(preflight).toMatch(
+			/\*,\s*::after,\s*::before[^{]*\{[^}]*box-sizing: border-box/,
+		);
+		// No margin on the page box either: margins would add to the height.
+		expect(mainClasses.some((c) => /^(max-md:)?m[ty]?-/.test(c))).toBe(false);
+	});
+
+	test("shell.safe-areas: the More sheet clears the home indicator", async () => {
+		const view = render(shell({ sidebarFooter: <span>Footer</span> }));
+		fireEvent.click(
+			within(tabBar(view.container) as HTMLElement).getByRole("button", {
+				name: "More",
+			}),
+		);
+		const sheet = await view.findByRole("dialog");
+		expect(sheet.className).toContain("pb-[env(safe-area-inset-bottom)]");
+	});
+
+	test("shell.no-sideways-scroll: the page box can shrink below its content's width", () => {
+		const view = render(shell());
+		const main = view.container.querySelector<HTMLElement>(
+			'[data-slot="sidebar-inset"]',
+		) as HTMLElement;
+		expect(main.className.split(" ")).toContain("min-w-0");
+	});
+
+	test("shell.no-sideways-scroll: PageHeader wraps its title and actions on narrow screens", () => {
+		const view = render(
+			<PageHeader
+				title="Averyveryverylongtitlewithnospaces"
+				actions={<button type="button">New</button>}
+			/>,
+		);
+		const header = view.container.querySelector(
+			'[data-slot="page-header"]',
+		) as HTMLElement;
+		expect(header.className.split(" ")).toContain("flex-wrap");
+		const h1 = view.getByRole("heading", { level: 1 });
+		expect(h1.className.split(" ")).toContain("wrap-break-word");
+		const titleBox = h1.parentElement as HTMLElement;
+		expect(titleBox.className.split(" ")).toEqual(
+			expect.arrayContaining(["min-w-0", "basis-3xs", "grow"]),
+		);
+		const actions = view.getByRole("button", { name: "New" })
+			.parentElement as HTMLElement;
+		expect(actions.className.split(" ")).toEqual(
+			expect.arrayContaining(["flex-wrap", "min-w-0", "max-w-full"]),
+		);
+	});
+
+	test("shell.tabbar-phone: tab labels stay on one line, cut with an ellipsis", () => {
+		const view = render(shell({ sidebarFooter: <span>Footer</span> }));
+		const bar = tabBar(view.container) as HTMLElement;
+		const tabs = [
+			...within(bar).getAllByRole("link"),
+			within(bar).getByRole("button", { name: "More" }),
+		];
+		for (const tab of tabs) {
+			expect(tab.className.split(" ")).toContain("min-w-0");
+			expect(tab.parentElement?.className.split(" ")).toContain("min-w-0");
+			const label = tab.querySelector("span") as HTMLElement;
+			expect(label.className.split(" ")).toEqual(
+				expect.arrayContaining(["truncate", "max-w-full"]),
+			);
+		}
 	});
 
 	test("shell.one-nav-list: sidebar and tab bar show the same items from one list", () => {

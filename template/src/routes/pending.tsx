@@ -83,11 +83,7 @@ function PendingPage() {
 							{inviteOnly ? "Not a member yet." : "Not approved yet."}
 						</output>
 					) : null}
-					<Button
-						onClick={checkAgain}
-						disabled={checking}
-						className="w-full max-md:min-h-11"
-					>
+					<Button onClick={checkAgain} disabled={checking} className="w-full">
 						{checking ? <Spinner /> : null}
 						Check again
 					</Button>

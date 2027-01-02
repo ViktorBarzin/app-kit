@@ -152,6 +152,68 @@ describe("no-local-copies", () => {
 		});
 		expect(lines(guard(root))).toEqual([]);
 	});
+
+	test("guard.no-local-copies: only React components count; classes, enums, types and non-function values with a library name pass", () => {
+		const root = app({
+			"src/lib/errors.ts": [
+				"export class NotFound extends Error {}",
+				"export enum Badge { New, Old }",
+				"export type Table = string[][];",
+				"export interface Alert { id: string }",
+				'export const Label = "label";',
+				"export const Field = { name: 1 } as const;",
+				"export let Tabs = 0;",
+				"export const Separator: (a: string) => string = (a) => a;",
+				"export function Toaster() {",
+				"\treturn 1;",
+				"}",
+			].join("\n"),
+			"src/lib/list.tsx": [
+				"class DataTable {}",
+				'const Empty = Symbol("empty");',
+				"export { DataTable, Empty };",
+			].join("\n"),
+		});
+		expect(lines(guard(root))).toEqual([]);
+	});
+
+	test("guard.no-local-copies: function, arrow, forwardRef, memo and lazy components with a library name fail", () => {
+		const root = app({
+			"src/components.tsx": [
+				'import * as React from "react";',
+				"export const Badge = (props: { a: string }) => <span>{props.a}</span>;",
+				"export const Label: React.FC<{ on: () => void }> = ({ on }) => <label onClick={on} />;",
+				"export const Input = React.forwardRef<HTMLInputElement>((p, ref) => <input ref={ref} {...p} />);",
+				"export const Checkbox = memo(function Checkbox() {",
+				"\treturn <input />;",
+				"});",
+				'export const Skeleton = lazy(() => import("./skeleton"));',
+				"export const Avatar = async function () {",
+				"\treturn null;",
+				"};",
+				"const Alert = () => null;",
+				"export { Alert };",
+			].join("\n"),
+			"src/el.ts": [
+				'import { createElement, forwardRef } from "react";',
+				'export const Switch = forwardRef(() => createElement("button"));',
+				"export function Separator() {",
+				'\treturn createElement("hr");',
+				"}",
+			].join("\n"),
+		});
+		expect(lines(guard(root))).toEqual([
+			"src/components.tsx:2: no-local-copies",
+			"src/components.tsx:3: no-local-copies",
+			"src/components.tsx:4: no-local-copies",
+			"src/components.tsx:5: no-local-copies",
+			"src/components.tsx:8: no-local-copies",
+			"src/components.tsx:9: no-local-copies",
+			"src/components.tsx:13: no-local-copies",
+			"src/el.ts:2: no-local-copies",
+			"src/el.ts:3: no-local-copies",
+		]);
+	});
 });
 
 describe("no-raw-colours", () => {
@@ -226,6 +288,27 @@ describe("no-raw-colours", () => {
 			"src/page.tsx:2:#c0ffee",
 			"src/page.tsx:2:hsl(...)",
 			"src/page.tsx:3:rgba(...)",
+		]);
+	});
+
+	test("guard.no-raw-colours: colours inside arbitrary values with underscores fail", () => {
+		const root = app({
+			"src/page.tsx": [
+				'const a = "bg-[rgb(0_0_0/0.5)] text-[hsl(210_40%_50%)] p-2";',
+				'const b = "shadow-[0_0_0_1px_rgb(0_0_0/0.1)] fill-[oklch(0.5_0.1_200)]";',
+				'const c = "shadow-[0_1px_2px_#0003] bg-[linear-gradient(to_right,#fff,var(--x))]";',
+				'const d = "bg-[var(--brand)] shadow-[0_0_0_1px_var(--ring)] grid-cols-[1fr_2fr]";',
+			].join("\n"),
+		});
+		expect(
+			guard(root).map((f) => `${f.line}:${f.detail.split(" ")[0]}`),
+		).toEqual([
+			"1:bg-[rgb(0_0_0/0.5)]",
+			"1:text-[hsl(210_40%_50%)]",
+			"2:shadow-[0_0_0_1px_rgb(0_0_0/0.1)]",
+			"2:fill-[oklch(0.5_0.1_200)]",
+			"3:shadow-[0_1px_2px_#0003]",
+			"3:bg-[linear-gradient(to_right,#fff,var(--x))]",
 		]);
 	});
 

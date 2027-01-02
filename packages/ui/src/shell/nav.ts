@@ -20,7 +20,10 @@ export type NavItem = {
 	 * leads there (shell.phone-tab-marks-page). Default: `active`.
 	 */
 	phoneActive?: boolean;
-	/** false keeps the item out of the tab bar. Default true; at most 5 phone items. */
+	/**
+	 * false keeps the item off the phone: out of the tab bar and the More
+	 * sheet, in the sidebar only. Default true.
+	 */
 	phone?: boolean;
 };
 
@@ -33,7 +36,11 @@ export type LinkComponent = ComponentType<
 	{ to: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">
 >;
 
-/** The most items the phone tab bar holds. */
+/**
+ * The most tabs the phone tab bar holds. With more phone items than this, or
+ * a sidebar footer, the bar shows the first MAX_PHONE_ITEMS - 1 items and a
+ * More tab whose sheet holds the rest and the footer (shell.more-tab).
+ */
 export const MAX_PHONE_ITEMS = 5;
 
 /**

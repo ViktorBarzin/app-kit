@@ -23,9 +23,8 @@ import {
 } from "../components/ui/card.js";
 import { FieldGroup } from "../components/ui/field.js";
 import { Spinner } from "../components/ui/spinner.js";
-import { cn } from "../lib/utils.js";
 import { PageHeader } from "../shell/page-header.js";
-import { PHONE_TARGET, reason } from "./tap.js";
+import { reason } from "./tap.js";
 
 /**
  * The settings page: a form of SettingsSections with one Save button. Save
@@ -79,11 +78,7 @@ export function SettingsPage({
 				<form onSubmit={submit} className="flex flex-col gap-6">
 					{children}
 					<div className="flex justify-end">
-						<Button
-							type="submit"
-							disabled={saving}
-							className={cn("max-md:w-full", PHONE_TARGET)}
-						>
+						<Button type="submit" disabled={saving} className="max-md:w-full">
 							{saving ? <Spinner /> : null}
 							{saveLabel}
 						</Button>
@@ -184,12 +179,7 @@ export function DeleteArea({
 					}}
 				>
 					<AlertDialogTrigger
-						render={
-							<Button
-								variant="destructive"
-								className={cn("max-md:w-full", PHONE_TARGET)}
-							/>
-						}
+						render={<Button variant="destructive" className="max-md:w-full" />}
 					>
 						<TrashIcon aria-hidden="true" />
 						{label}
@@ -209,14 +199,13 @@ export function DeleteArea({
 							</p>
 						) : null}
 						<AlertDialogFooter>
-							<AlertDialogCancel disabled={deleting} className={PHONE_TARGET}>
+							<AlertDialogCancel disabled={deleting}>
 								{cancelLabel}
 							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
 								disabled={deleting}
 								onClick={confirm}
-								className={PHONE_TARGET}
 							>
 								{deleting ? <Spinner /> : null}
 								{confirmLabel}

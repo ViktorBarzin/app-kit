@@ -561,6 +561,28 @@ describe("account pages", () => {
 		}
 	});
 
+	test("library.titles-are-headings: an account page's title is one heading, not a heading inside the heading CardTitle or EmptyTitle draws", () => {
+		const pages: ReactElement[] = [
+			<SignInPage key="s" appName="Example" signInHref="/in" />,
+			<RequestAccessPage
+				key="r"
+				appName="Example"
+				onRequest={async () => {}}
+			/>,
+			<WaitingPage key="w" appName="Example" />,
+			<NotFound key="n" LinkComponent={Link} />,
+		];
+		for (const page of pages) {
+			const view = render(page);
+			const headings = view.getAllByRole("heading");
+			expect(headings).toHaveLength(1);
+			expect(
+				headings[0]?.getAttribute("aria-level") ?? headings[0]?.tagName,
+			).toMatch(/^(1|H1)$/);
+			view.unmount();
+		}
+	});
+
 	test("pattern.account: the empty state shows its title, text and action", () => {
 		const view = render(
 			<EmptyState

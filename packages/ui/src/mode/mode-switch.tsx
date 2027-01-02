@@ -8,7 +8,6 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.js";
-import { PHONE_ICON_TARGET } from "../patterns/tap.js";
 import { type ColorModeChoice, useColorMode } from "./color-mode.js";
 
 export interface ModeSwitchProps {
@@ -31,14 +30,7 @@ export function ModeSwitch({ label = "Colour mode", labels }: ModeSwitchProps) {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
-				render={
-					<Button
-						variant="ghost"
-						size="icon"
-						className={PHONE_ICON_TARGET}
-						aria-label={label}
-					/>
-				}
+				render={<Button variant="ghost" size="icon" aria-label={label} />}
 			>
 				{resolved === "dark" ? <MoonIcon /> : <SunIcon />}
 			</DropdownMenuTrigger>

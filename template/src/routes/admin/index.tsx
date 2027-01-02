@@ -7,7 +7,6 @@ import {
 	CardFooter,
 	CardHeader,
 	CardTitle,
-	cn,
 } from "@viktorbarzin/ui";
 import { PageHeader } from "@viktorbarzin/ui/shell";
 
@@ -75,10 +74,7 @@ function AdminPage() {
 							</CardDescription>
 						</CardHeader>
 						<CardFooter>
-							<Link
-								to="/admin/requests"
-								className={cn(buttonVariants(), "max-md:min-h-11")}
-							>
+							<Link to="/admin/requests" className={buttonVariants()}>
 								Review requests
 							</Link>
 						</CardFooter>

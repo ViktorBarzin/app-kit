@@ -164,23 +164,80 @@ export function libraryComponents(): Map<string, string> {
 	return components;
 }
 
-/** The names an app file defines and exports itself; re-exports and types excluded. */
-function definedExports(text: string): ExportedName[] {
-	const found: ExportedName[] = [];
-	for (const m of text.matchAll(DECLARED_EXPORT)) {
-		found.push({ name: m[1] as string, line: lineAt(text, m.index ?? 0) });
+/**
+ * A local declaration that can be a React component: a function declaration,
+ * or a const/let/var whose value is a function, an arrow, or a React wrapper
+ * call. Classes, enums, types and other values never match (guard.no-local-copies:
+ * an app's `class NotFound extends Error` is not a copy of the NotFound page).
+ */
+const FUNCTION_DECLARATION =
+	/\b(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/g;
+/** `const X = `, skipping a type annotation that may hold `=>`. */
+const VALUE_DECLARATION =
+	/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::(?:[^=]|=>)*?)?=(?![=>])\s*/g;
+const WRAPPER = /^(?:React\s*\.\s*)?(?:forwardRef|memo|lazy)\s*[<(]/;
+const FUNCTION_VALUE = /^(?:async\s+)?(?:function\b|[A-Za-z_$][\w$]*\s*=>)/;
+
+/** The text after a `(` at `open`, past its matching `)`. */
+function afterParens(text: string, open: number): string {
+	let depth = 0;
+	for (let i = open; i < text.length; i++) {
+		if (text[i] === "(") depth++;
+		else if (text[i] === ")" && --depth === 0) return text.slice(i + 1);
 	}
-	const declared = new Set(
-		[
-			...text.matchAll(
-				/\b(?:function\s*\*?|class|const|let|var)\s*([A-Za-z_$][\w$]*)/g,
-			),
-		].map((m) => m[1]),
-	);
+	return "";
+}
+
+/** Whether a value starts as a function: `function`, `x =>`, `(...) =>`, `<T,>(...) =>`. */
+function isFunctionValue(value: string): boolean {
+	if (FUNCTION_VALUE.test(value)) return true;
+	const open = value.replace(/^async\s+/, "").replace(/^<[^>]*>\s*/, "");
+	if (!open.startsWith("(")) return false;
+	return /^\s*(?::[^{=]*?)?=>/.test(afterParens(open, 0));
+}
+
+/**
+ * The names the file declares as components.
+ * In a .ts file (no JSX), a plain function counts only when the file builds
+ * elements with createElement; React wrappers always count.
+ */
+function componentDeclarations(text: string, tsx: boolean): Set<string> {
+	const elements = tsx || /\b(?:createElement|jsxs?)\s*\(/.test(text);
+	const names = new Set<string>();
+	if (elements) {
+		for (const m of text.matchAll(FUNCTION_DECLARATION))
+			names.add(m[1] as string);
+	}
+	for (const m of text.matchAll(VALUE_DECLARATION)) {
+		const value = text.slice(
+			(m.index ?? 0) + m[0].length,
+			(m.index ?? 0) + m[0].length + 400,
+		);
+		if (WRAPPER.test(value) || (elements && isFunctionValue(value)))
+			names.add(m[1] as string);
+	}
+	return names;
+}
+
+const DEFINED_EXPORT =
+	/\bexport\s+(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var)\s*([A-Za-z_$][\w$]*)/g;
+
+/**
+ * The components an app file defines and exports itself; re-exports, types
+ * and values that are not components excluded.
+ */
+function definedExports(text: string, tsx: boolean): ExportedName[] {
+	const components = componentDeclarations(text, tsx);
+	const found: ExportedName[] = [];
+	for (const m of text.matchAll(DEFINED_EXPORT)) {
+		const name = m[1] as string;
+		if (components.has(name))
+			found.push({ name, line: lineAt(text, m.index ?? 0) });
+	}
 	for (const m of text.matchAll(EXPORT_LIST)) {
 		if (m[1] || m[3]) continue;
 		for (const name of listNames(m[2] as string)) {
-			if (declared.has(name))
+			if (components.has(name))
 				found.push({ name, line: lineAt(text, m.index ?? 0) });
 		}
 	}
@@ -240,8 +297,12 @@ const PALETTE_CLASS = new RegExp(
 	"g",
 );
 const COLOUR_FUNCTION = "(?:rgba?|hsla?|oklch|oklab|hwb)\\(";
+/**
+ * An arbitrary value holding a colour anywhere inside, with Tailwind's "_"
+ * for spaces: bg-[#fff], bg-[rgb(0_0_0/0.5)], shadow-[0_0_0_1px_rgb(0_0_0/0.1)].
+ */
 const ARBITRARY_CLASS = new RegExp(
-	`(?<![\\w-])[a-z][a-z0-9-]*-\\[(?:color:)?(?:#[0-9a-fA-F]{3,8}|${COLOUR_FUNCTION}[^\\]\\s]*)\\]${OPACITY}`,
+	`(?<![\\w-])[a-z][a-z0-9-]*-\\[(?:[^\\]\\s]*?[_,(:])?(?:#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z])|${COLOUR_FUNCTION})[^\\]\\s]*\\]${OPACITY}`,
 	"g",
 );
 const HEX =
@@ -360,7 +421,10 @@ export function runGuard(options: GuardOptions): Finding[] {
 		const raw = readFileSync(path, "utf8");
 		const text = stripComments(raw, css);
 		if (!css && !path.endsWith(".d.ts")) {
-			for (const { name, line } of definedExports(text)) {
+			for (const { name, line } of definedExports(
+				text,
+				path.endsWith(".tsx"),
+			)) {
 				const specifier = library.get(name);
 				if (!specifier) continue;
 				findings.push({

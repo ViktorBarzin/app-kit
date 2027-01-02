@@ -127,7 +127,7 @@ export function ListDetail<T>({
 								aria-label={copy.search}
 								placeholder={copy.search}
 								onInput={(event) => setQuery(event.currentTarget.value)}
-								className={cn("pl-8", PHONE_TARGET)}
+								className="pl-8"
 							/>
 						</div>
 					) : null}
@@ -191,7 +191,6 @@ export function ListDetail<T>({
 						className={cn(
 							buttonVariants({ variant: "ghost", size: "sm" }),
 							"-ml-2 self-start md:hidden",
-							PHONE_TARGET,
 						)}
 					>
 						<ArrowLeftIcon aria-hidden="true" />

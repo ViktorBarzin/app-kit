@@ -1,8 +1,9 @@
 /**
  * The class that makes a control at least 44px tall on phones
- * (pattern.phone-targets). Stock controls are 28 to 36px tall, which suits a
- * mouse; below md the patterns raise every control they draw to 44px.
- * `min-height` wins over the stock `height`, so no stock class is removed.
+ * (pattern.phone-targets). The library's Button, Input and SelectTrigger carry
+ * it themselves (library.phone-controls), so it is for controls the library
+ * does not draw, such as a plain link or a list row.
+ * `min-height` wins over a `height` class, so no other class is removed.
  */
 export const PHONE_TARGET = "max-md:min-h-11";
 
