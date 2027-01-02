@@ -314,7 +314,12 @@ describe("app shell", () => {
 			}),
 		);
 		const sheet = await view.findByRole("dialog");
-		expect(sheet.className).toContain("pb-[env(safe-area-inset-bottom)]");
+		// A bottom Sheet pads the bottom inset itself; no other bottom padding
+		// may replace it.
+		const classes = sheet.className.split(/\s+/);
+		expect(sheet.getAttribute("data-side")).toBe("bottom");
+		expect(classes).toContain("[--sheet-safe-bottom:env(safe-area-inset-bottom)]");
+		expect(classes.filter((c) => /^pb-/.test(c))).toEqual(["pb-(--sheet-safe-bottom)"]);
 	});
 
 	test("shell.no-sideways-scroll: the page box can shrink below its content's width", () => {
