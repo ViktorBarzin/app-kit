@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: Built (2026-12-29)
+**Status**: Built (0.1, 2026-12-29); 0.2 in progress
 
 **Input**: User description: "@viktorbarzin/ui, a shared component library in app-stack used by every first-party app on the default stack, so no app chooses a design and fixes reach all apps." Decisions settled in a grilling session with Viktor on 2026-12-28; terms are defined in `GLOSSARY.md`.
 
@@ -106,6 +106,10 @@ All existing apps on the default stack, except the shop tatkovagradina, are move
 - **library.is-a-dependency**: Apps MUST use the Component library as a dependency, so a released change reaches an app through a dependency update and no file copy.
 - **library.no-router-import**: The Component library MUST NOT depend on the app's router or server framework; Page patterns and the App shell MUST take the app's link component and data as inputs.
 - **library.visual-checks**: Every Page pattern MUST be checked by screenshot in light and dark at desktop (1280 px) and phone (390 px) width before each release, and a visual difference MUST be accepted before it ships.
+- **library.form-controls**: The Component library MUST provide a native select, a slider, a toggle group, a progress bar, a popover and a radio group as stock shadcn Components.
+- **library.phone-controls**: On phones every button and form control MUST be at least 44 px tall (a listed fix to the stock Components).
+- **library.overlay-fits**: A dialog, alert dialog or sheet taller than the screen MUST scroll inside the screen, so its close and action buttons stay reachable (a listed fix).
+- **library.titles-are-headings**: Card and empty-state titles MUST be headings, so a screen reader lists them (a listed fix).
 
 **Theme**
 
@@ -129,6 +133,10 @@ All existing apps on the default stack, except the shop tatkovagradina, are move
 - **shell.phone-tab-marks-page**: On a page whose navigation item stays out of the tab bar, the sidebar MUST mark that item and the tab bar MUST mark the one tab the app names for it, so each view marks exactly one current item.
 - **shell.no-layout-flash**: The first frame on any device MUST already have that device's layout.
 - **shell.toast-clears-tabbar**: On phones a toast MUST appear above the tab bar and cover none of it.
+- **shell.more-tab**: When an app has more phone navigation items than the tab bar holds, or a sidebar footer, the tab bar MUST end with a More tab that opens a sheet with the other phone items and the footer, and the More tab MUST be marked when one of those items is current.
+- **shell.phone-menu-closes**: A sheet opened from the App shell MUST close when a person follows a link in it.
+- **shell.safe-areas**: The App shell MUST keep its content clear of the phone's notch and home indicator, and a page shorter than the screen MUST NOT scroll.
+- **shell.no-sideways-scroll**: Nothing inside the App shell, the page header included, MUST widen the page past the screen.
 
 **Page patterns**
 
@@ -152,6 +160,7 @@ All existing apps on the default stack, except the shop tatkovagradina, are move
 - **adopt.raw-colours-converted**: Every fixed colour in a moved app's markup MUST be converted to a Theme colour.
 - **adopt.tatkovagradina-excluded**: tatkovagradina MUST NOT be changed; its owner MUST receive issues assigned to him that describe the adoption.
 - **adopt.verified-live**: Each moved app MUST be checked on its live site, and a gallery MUST show each app before and after, at desktop and phone width, in light and dark.
+- **adopt.no-workarounds**: Once the library carries a fix, no app MUST keep its own code that works around the gap the fix closes.
 
 ### Key Entities
 
