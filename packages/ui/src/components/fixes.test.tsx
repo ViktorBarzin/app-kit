@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetTitle } from "./ui/sheet.js";
 import { Switch } from "./ui/switch.js";
 import { Textarea } from "./ui/textarea.js";
 import { Toggle } from "./ui/toggle.js";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group.js";
 
 withDom();
 
@@ -278,5 +279,43 @@ describe("library.titles-are-headings", () => {
 			/h1,\s*h2,[^{]*\{\s*font-size: inherit;\s*font-weight: inherit;/,
 		);
 		expect(css).toMatch(/\*, ::after, ::before[^{]*\{[^}]*margin: 0;/);
+	});
+});
+
+describe("library.toggle-shows-choice", () => {
+	test("library.toggle-shows-choice: the pressed item of a toggle group is filled like a primary button and hover on an unpressed item stays muted", async () => {
+		for (const variant of ["default", "outline"] as const) {
+			const { getByRole, unmount } = render(
+				<ToggleGroup variant={variant} defaultValue={["uk"]}>
+					<ToggleGroupItem value="uk">UK</ToggleGroupItem>
+					<ToggleGroupItem value="bg">Bulgaria</ToggleGroupItem>
+				</ToggleGroup>,
+			);
+			const pressed = getByRole("button", { name: "UK" });
+			const other = getByRole("button", { name: "Bulgaria" });
+			expect(pressed.getAttribute("aria-pressed")).toBe("true");
+			expect(other.getAttribute("aria-pressed")).toBe("false");
+			const c = classesOf(pressed);
+			expect(c).toContain("aria-pressed:bg-primary");
+			expect(c).toContain("aria-pressed:text-primary-foreground");
+			expect(c).toContain("aria-pressed:hover:bg-primary/90");
+			expect(c).not.toContain("aria-pressed:bg-muted");
+			expect(c).toContain("hover:bg-muted");
+			unmount();
+		}
+		// Pressed and hovered beats plain hover, so a pressed item keeps its fill.
+		const css = await cssFor([
+			"hover:bg-muted",
+			"aria-pressed:bg-primary",
+			"aria-pressed:hover:bg-primary/90",
+		]);
+		expect(css).toMatch(/aria-pressed[^{]*:hover|:hover[^{]*aria-pressed/);
+	});
+
+	test("library.toggle-shows-choice: a lone pressed Toggle is filled the same way", () => {
+		const { getByRole } = render(<Toggle defaultPressed aria-label="Bold" />);
+		const c = classesOf(getByRole("button"));
+		expect(c).toContain("aria-pressed:bg-primary");
+		expect(c).toContain("aria-pressed:text-primary-foreground");
 	});
 });

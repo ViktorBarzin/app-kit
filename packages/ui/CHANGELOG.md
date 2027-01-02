@@ -1,5 +1,12 @@
 # @viktorbarzin/ui
 
+## 0.2.1
+
+- A pressed Toggle or ToggleGroup item is filled like a primary button, in
+  light and dark (library.toggle-shows-choice). The stock look used the
+  same faint grey for pressed and hover, so the chosen option was hard to
+  see. An app that painted its own pressed state on these items removes it.
+
 ## 0.2.0
 
 The fixes for the gaps found moving the apps onto the library.

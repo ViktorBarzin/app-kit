@@ -109,6 +109,7 @@ All existing apps on the default stack, except the shop tatkovagradina, are move
 - **library.form-controls**: The Component library MUST provide a native select, a slider, a toggle group, a progress bar, a popover and a radio group as stock shadcn Components.
 - **library.phone-controls**: On phones every button and form control MUST be at least 44 px tall (a listed fix to the stock Components).
 - **library.overlay-fits**: A dialog, alert dialog or sheet taller than the screen MUST scroll inside the screen, so its close and action buttons stay reachable (a listed fix).
+- **library.toggle-shows-choice**: A pressed toggle, in a toggle group or alone, MUST look filled like a primary button in light and dark, and hovering an unpressed toggle MUST NOT make it look pressed (a listed fix).
 - **library.titles-are-headings**: Card and empty-state titles MUST be headings, so a screen reader lists them (a listed fix).
 
 **Theme**
